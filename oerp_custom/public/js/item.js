@@ -1,12 +1,15 @@
-// Item: "Item Group" is the item's Main Category; "Sub Category" (fieldname
+// Item: "Item Group" is the item's Main Category (only group nodes, e.g.
+// General Services, Sub Contracting); "Item Category" (fieldname
 // item_sub_category) must be a child of that Item Group in the Item Group
-// tree. This replaces the old separate Service Type doctype — Material
-// Request's "By Service" filtering now matches on Sub Category directly.
+// tree (e.g. Civil Project under Sub Contracting). This replaces the old
+// separate Service Type doctype — Material Request's "By Service" filtering
+// now matches on item_sub_category directly.
 // oerp_custom.overrides.item.validate_item_category re-checks this on
 // validate, so API/import-created Items follow the same rule.
 
 frappe.ui.form.on("Item", {
 	setup(frm) {
+		frm.set_query("item_group", () => ({ filters: { is_group: 1 } }));
 		set_sub_category_filter(frm);
 	},
 
