@@ -524,7 +524,7 @@
    "name": "Material Request-custom_service_type",
    "no_copy": 0,
    "non_negative": 0,
-   "options": "Service Type",
+   "options": "Item Group",
    "owner": "Administrator",
    "permlevel": 0,
    "placeholder": null,

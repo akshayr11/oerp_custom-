@@ -81,8 +81,8 @@ doc_events = {
     "Item": {
         "validate": [
             "oerp_custom.overrides.item.sync_qty_level_to_reorder",
-            # Item Group mirrors the selected Service Type's own category.
-            "oerp_custom.overrides.item.sync_item_group_from_service_type",
+            # Sub Category must be a child of the item's own Item Group.
+            "oerp_custom.overrides.item.validate_item_category",
         ]
     },
     "Purchase Receipt": {

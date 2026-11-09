@@ -1,23 +1,30 @@
 import frappe
+from frappe import _
 
 DEFAULT_REQUEST_TYPE = "Purchase"
 
 
-def sync_item_group_from_service_type(doc, method=None):
-	"""Item Group (labelled "Item Sub Category" on the form) mirrors the
-	selected Service Type value directly, and Item Main Category
-	(fieldname item_sub_category — named the opposite of its own label)
-	is set to that Item Group's own parent in the Item Group tree.
+def validate_item_category(doc, method=None):
+	"""Item Group is the item's Main Category; Sub Category (fieldname
+	item_sub_category) must be a child of that Item Group in the Item Group
+	tree — this is what Material Request's "By Service" item filtering
+	matches on now (replacing the old separate Service Type doctype).
 
-	Note: item_group is a Link to Item Group, so the first part only
-	succeeds if an Item Group named exactly the same as the Service Type
-	already exists — otherwise the save fails with an invalid-link error.
+	The client only filters the Sub Category dropdown to make this
+	pleasant (item.js); this is what actually enforces it for
+	API/import-created Items.
 	"""
-	if not doc.custom_service_type:
+	if not doc.item_sub_category:
 		return
 
-	doc.item_group = doc.custom_service_type
-	doc.item_sub_category = frappe.db.get_value("Item Group", doc.item_group, "parent_item_group")
+	parent = frappe.db.get_value("Item Group", doc.item_sub_category, "parent_item_group")
+	if parent != doc.item_group:
+		frappe.throw(
+			_("Sub Category {0} is not under Item Group {1}.").format(
+				frappe.bold(doc.item_sub_category), frappe.bold(doc.item_group)
+			),
+			title=_("Invalid Sub Category"),
+		)
 
 
 def sync_qty_level_to_reorder(doc, method=None):

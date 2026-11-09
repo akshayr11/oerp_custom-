@@ -1,9 +1,12 @@
 // Material Request: the "By Service" checkbox.
 //
 // Ticked:   series SER-MR-.YYYY.-, Service Type mandatory (via
-//           mandatory_depends_on on the field), and the Item dropdown offers
-//           only service items (Maintain Stock off) that match the same
-//           Service Type selected on this Material Request.
+//           mandatory_depends_on on the field). The Service Type dropdown
+//           itself now lists Item Group "Sub Categories" (leaf Item Groups,
+//           is_group = 0) rather than the old separate Service Type
+//           doctype. The Item dropdown offers only service items (Maintain
+//           Stock off) whose own Sub Category (item_sub_category) matches
+//           the one selected here.
 // Unticked: back to the standard series; the item dropdown only offers
 //           stock items (Maintain Stock on).
 //
@@ -31,6 +34,7 @@ const MR_DEFAULT_SERIES = "MAT-MR-.YYYY.-";
 frappe.ui.form.on("Material Request", {
 	setup(frm) {
 		set_item_filter(frm);
+		set_service_type_filter(frm);
 	},
 
 	refresh(frm) {
@@ -101,10 +105,10 @@ function set_item_filter(frm) {
 			// Service items are the ones that do not maintain stock.
 			filters.is_stock_item = 0;
 
-			// Further narrow to items tagged with the same Service Type as
-			// this request, if one has been chosen yet.
+			// Further narrow to items whose own Sub Category matches the
+			// one selected here, if one has been chosen yet.
 			if (frm.doc.custom_service_type) {
-				filters.custom_service_type = frm.doc.custom_service_type;
+				filters.item_sub_category = frm.doc.custom_service_type;
 			}
 		} else {
 			// Standard (non-service) request — stock items only.
@@ -113,6 +117,13 @@ function set_item_filter(frm) {
 
 		return { filters };
 	});
+}
+
+function set_service_type_filter(frm) {
+	// The Service Type field now lists Item Group Sub Categories — leaf
+	// Item Groups (is_group = 0), since items are only ever assigned to a
+	// leaf group, never to a Main Category group node itself.
+	frm.set_query("custom_service_type", () => ({ filters: { is_group: 0 } }));
 }
 
 function set_required_by(frm) {
