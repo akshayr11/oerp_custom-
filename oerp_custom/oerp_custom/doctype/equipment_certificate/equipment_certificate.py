@@ -1,13 +1,41 @@
 # Copyright (c) 2026, akshay and contributors
 # For license information, please see license.txt
 
+import frappe
+from frappe import _
 from frappe.model.document import Document
+from frappe.utils import getdate
 
-from oerp_custom.overrides.equipment_certificate import compute_expiry_date, compute_status
+from oerp_custom.overrides.equipment_certificate import compute_expiry_date, compute_status, set_overall_status
 
 
 class EquipmentCertificate(Document):
+	"""One per equipment; its certificates are the rows of the Certificates table."""
+
 	def validate(self):
-		if not self.expiry_date:
-			self.expiry_date = compute_expiry_date(self.certificate_type, self.issue_date)
-		self.status = compute_status(self.expiry_date)
+		self.validate_one_per_equipment()
+		seen = {}
+		for row in self.certificates:
+			if row.certificate_type in seen:
+				frappe.throw(
+					_("Row {0}: {1} is already in row {2}. Renew it instead of adding it again.").format(
+						row.idx, frappe.bold(row.certificate_type), seen[row.certificate_type]
+					)
+				)
+			seen[row.certificate_type] = row.idx
+			if not row.expiry_date:
+				row.expiry_date = compute_expiry_date(row.certificate_type, row.issue_date)
+			if row.issue_date and row.expiry_date and getdate(row.expiry_date) < getdate(row.issue_date):
+				frappe.throw(_("Row {0}: Expiry Date cannot be before Issue Date").format(row.idx))
+			row.status = compute_status(row.expiry_date)
+		set_overall_status(self)
+
+	def validate_one_per_equipment(self):
+		other = frappe.db.get_value("Equipment Certificate", {"equipment": self.equipment, "name": ("!=", self.name)})
+		if other:
+			frappe.throw(
+				_("{0} already has Equipment Certificate {1}. Add the certificate as a row there.").format(
+					frappe.bold(self.equipment_name or self.equipment), frappe.get_desk_link("Equipment Certificate", other)
+				),
+				title=_("Equipment Certificate Exists"),
+			)

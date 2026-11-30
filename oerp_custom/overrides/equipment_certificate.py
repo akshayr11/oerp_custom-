@@ -4,6 +4,11 @@
 """Equipment Certificate: expiry-date calculation, status, and the daily
 expiry-notification job (see hooks.py's scheduler_events -> "daily").
 
+One Equipment Certificate per equipment; each certificate (type, number, issue / expiry date,
+status, attachment) is a row of its Certificates table (Equipment Certificate Detail). The
+header Status is the most urgent row status and Next Expiry Date the earliest row expiry.
+An Equipment Certificate Renewal updates the row of the renewed certificate type.
+
 Expiry Date = Issue Date + Certificate Type's own Duration, in units of its
 Frequency (Weekly/Monthly/Yearly) — only computed when Expiry Date is still
 blank, so a manually-entered/overridden date is never clobbered.
@@ -64,6 +69,33 @@ def compute_status(expiry_date):
 	return "Active"
 
 
+STATUS_ORDER = {"Expired": 0, "Expiring Soon": 1, "Active": 2}
+
+
+def set_overall_status(doc):
+	"""Header Status / Next Expiry Date from the certificate rows."""
+	rows = doc.get("certificates") or []
+	doc.status = min((row.status or "Active" for row in rows), key=STATUS_ORDER.get, default="Active")
+	dates = [getdate(row.expiry_date) for row in rows if row.expiry_date]
+	doc.next_expiry_date = min(dates) if dates else None
+
+
+@frappe.whitelist()
+def get_certificates(equipment):
+	"""The equipment's certificate rows (Renewal form): {certificate, rows: [...]}."""
+	frappe.has_permission("Equipment Certificate", "read", throw=True)
+	name = frappe.db.get_value("Equipment Certificate", {"equipment": equipment})
+	if not name:
+		return {"certificate": None, "rows": []}
+	rows = frappe.get_all(
+		"Equipment Certificate Detail",
+		filters={"parent": name, "parenttype": "Equipment Certificate"},
+		fields=["name", "certificate_type", "certificate_number", "issue_date", "expiry_date", "status"],
+		order_by="idx",
+	)
+	return {"certificate": name, "rows": rows}
+
+
 def notify_expiring_certificates():
 	"""Daily scheduled job. Refreshes every live Equipment Certificate's
 	Status, then sends one digest Notification Log + email per System
@@ -72,18 +104,26 @@ def notify_expiring_certificates():
 	lapsed certificate keeps surfacing until it's actually renewed.
 	"""
 	rows = frappe.get_all(
-		"Equipment Certificate",
-		filters={"docstatus": ["<", 2]},
-		fields=["name", "equipment_name", "certificate_type", "expiry_date", "status"],
+		"Equipment Certificate Detail",
+		filters={"parenttype": "Equipment Certificate"},
+		fields=["name", "parent", "certificate_type", "expiry_date", "status"],
 	)
+	names = {d.name: d.equipment_name for d in frappe.get_all("Equipment Certificate", fields=["name", "equipment_name"])}
 
-	due = []
+	due, changed = [], set()
 	for row in rows:
 		status = compute_status(row.expiry_date)
 		if status != row.status:
-			frappe.db.set_value("Equipment Certificate", row.name, "status", status, update_modified=False)
+			frappe.db.set_value("Equipment Certificate Detail", row.name, "status", status, update_modified=False)
+			changed.add(row.parent)
 		if status in ("Expiring Soon", "Expired"):
+			row.equipment_name = names.get(row.parent)
 			due.append((row, status))
+
+	for name in changed:
+		doc = frappe.get_doc("Equipment Certificate", name)
+		set_overall_status(doc)
+		doc.db_set({"status": doc.status, "next_expiry_date": doc.next_expiry_date}, update_modified=False)
 
 	# Committed on its own, independent of whether notifying anyone below
 	# succeeds — Status staying accurate shouldn't depend on mail working.
@@ -117,9 +157,9 @@ def _notify_user(user, due):
 	"""
 	lines = [
 		_("{0} ({1}) for {2} — {3} on {4}").format(
-			row.name,
+			row.parent,
 			row.certificate_type,
-			row.equipment_name or row.name,
+			row.equipment_name or row.parent,
 			_("expires") if status == "Expiring Soon" else _("expired"),
 			frappe.utils.formatdate(row.expiry_date),
 		)
@@ -136,7 +176,7 @@ def _notify_user(user, due):
 				"subject": subject,
 				"type": "Alert",
 				"document_type": "Equipment Certificate",
-				"document_name": due[0][0].name,
+				"document_name": due[0][0].parent,
 			}
 		).insert(ignore_permissions=True)
 		frappe.db.commit()
@@ -153,3 +193,77 @@ def _notify_user(user, due):
 	except Exception:
 		frappe.db.rollback()
 		frappe.log_error(title=f"Equipment Certificate email notification failed for {user}")
+
+
+def migrate_to_table():
+	"""One-off: the certificates made before the Certificates table (one document per certificate,
+	its type / number / dates / attachment on the document) become rows of one Equipment
+	Certificate per equipment. The extra documents are deleted after their renewals are pointed
+	to the kept one. Run after reload-doc of Equipment Certificate Detail and Equipment Certificate
+	(the old columns stay in the table, so they can still be read)."""
+	columns = frappe.db.get_table_columns("Equipment Certificate")
+	if "certificate_type" not in columns:
+		print("Nothing to migrate: Equipment Certificate has no old certificate columns")
+		return
+
+	old = frappe.db.sql(
+		"""select name, equipment, certificate_type, certificate_number, issue_date, expiry_date,
+			{attachment} as attachment, remarks, creation
+		from `tabEquipment Certificate`
+		where ifnull(certificate_type, '') != ''
+			and name not in (select parent from `tabEquipment Certificate Detail` where parenttype='Equipment Certificate')
+		order by equipment, creation""".format(attachment="attachment" if "attachment" in columns else "null"),
+		as_dict=True,
+	)
+	by_equipment = {}
+	for d in old:
+		by_equipment.setdefault(d.equipment, []).append(d)
+
+	for equipment, certs in by_equipment.items():
+		keep = certs[0].name  # the oldest document of the equipment is kept
+		latest = {}  # certificate type -> the certificate with the latest expiry
+		for c in certs:
+			if c.certificate_type not in latest or str(c.expiry_date or "") >= str(latest[c.certificate_type].expiry_date or ""):
+				latest[c.certificate_type] = c
+
+		doc = frappe.get_doc("Equipment Certificate", keep)
+		doc.set("certificates", [])
+		notes = []
+		for c in certs:
+			if latest[c.certificate_type] is c:
+				doc.append(
+					"certificates",
+					{
+						"certificate_type": c.certificate_type,
+						"certificate_number": c.certificate_number,
+						"issue_date": c.issue_date,
+						"expiry_date": c.expiry_date,
+						"status": compute_status(c.expiry_date),
+						"attachment": c.attachment,
+						"remarks": c.remarks,
+					},
+				)
+			else:
+				notes.append(
+					f"Earlier {c.certificate_type} {c.certificate_number or ''} {c.issue_date} - {c.expiry_date} ({c.name})"
+					+ (f": {c.remarks}" if c.remarks else "")
+				)
+		# each certificate's remarks are on its row now; the header keeps the older duplicates
+		doc.remarks = "\n".join(notes) or None
+		set_overall_status(doc)
+		doc.flags.ignore_validate = True
+		doc.save(ignore_permissions=True)
+
+		for c in certs:
+			if c.name == keep:
+				continue
+			frappe.db.sql(
+				"""update `tabEquipment Certificate Renewal Detail` set equipment_certificate=%s
+				where equipment_certificate=%s""",
+				(keep, c.name),
+			)
+			frappe.delete_doc("Equipment Certificate", c.name, ignore_permissions=True, force=True)
+		print(f"{equipment}: {len(doc.certificates)} certificate(s) in {keep}" + (f", {len(notes)} older duplicate(s) noted in Remarks" if notes else ""))
+
+	frappe.db.commit()
+	print(f"Done: {len(old)} certificate document(s) of {len(by_equipment)} equipment")
