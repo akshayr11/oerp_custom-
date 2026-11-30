@@ -57,9 +57,19 @@ doctype_js = {
     "Supplier Quotation": "public/js/supplier_quotation.js",
     "Payment Entry": "public/js/payment_entry.js",
     "Item": "public/js/item.js",
+    "Period Closing Voucher": "public/js/period_closing_voucher.js",
 }
 
 doc_events = {
+    # Month Closing: no submit / cancel in a closed month (Purchase Receipt by default)
+    "*": {
+        "before_submit": "oerp_custom.overrides.month_closing.check_month_closing",
+        "before_cancel": "oerp_custom.overrides.month_closing.check_month_closing",
+    },
+    # Yearly closing: the whole Fiscal Year, Closing Account Head = Retained Earnings
+    "Period Closing Voucher": {
+        "before_validate": "oerp_custom.overrides.month_closing.set_period_closing_defaults",
+    },
     "Purchase Order": {
         # frappe names the doc BEFORE validate on insert, so the series is
         # fixed in before_insert and only verified (warned) in validate.
