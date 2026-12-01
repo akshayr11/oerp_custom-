@@ -52,11 +52,11 @@ function get_timesheets(frm) {
 			}
 
 			const existing = new Set(
-				(frm.doc.timesheets || []).map((row) => `${row.timesheet}::${row.equipment}`)
+				(frm.doc.timesheets || []).map((row) => `${row.timesheet}::${row.equipment}::${(row.vehicle_number || "").toUpperCase()}`)
 			);
 			let added = 0;
 			rows.forEach((data) => {
-				const key = `${data.timesheet}::${data.equipment}`;
+				const key = `${data.timesheet}::${data.equipment}::${(data.vehicle_number || "").toUpperCase()}`;
 				if (existing.has(key)) {
 					return;
 				}
@@ -84,6 +84,26 @@ frappe.ui.form.on("Hiring Receipt Timesheet", {
 	},
 
 	equipment(frm, cdt, cdn) {
+		// another equipment: its own vehicle (filled in when the timesheet has it once)
+		locals[cdt][cdn].vehicle_number = "";
+		fetch_row_details(frm, cdt, cdn);
+	},
+
+	vehicle_number(frm, cdt, cdn) {
+		fetch_row_details(frm, cdt, cdn);
+	},
+
+	ot_rate(frm, cdt, cdn) {
+		recalculate_row_amount(frm, cdt, cdn);
+	},
+
+	deduction_amount(frm, cdt, cdn) {
+		recalculate_row_amount(frm, cdt, cdn);
+	},
+});
+
+// The row of a timesheet unit: equipment + Vehicle Reg. No.
+function fetch_row_details(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
 		if (!row.timesheet || !row.equipment || !frm.doc.hiring_contract) {
 			return;
@@ -95,6 +115,7 @@ frappe.ui.form.on("Hiring Receipt Timesheet", {
 				hiring_contract: frm.doc.hiring_contract,
 				timesheet: row.timesheet,
 				equipment: row.equipment,
+				vehicle_number: row.vehicle_number || null,
 			},
 			callback(r) {
 				const data = r.message;
@@ -112,16 +133,7 @@ frappe.ui.form.on("Hiring Receipt Timesheet", {
 				update_totals(frm);
 			},
 		});
-	},
-
-	ot_rate(frm, cdt, cdn) {
-		recalculate_row_amount(frm, cdt, cdn);
-	},
-
-	deduction_amount(frm, cdt, cdn) {
-		recalculate_row_amount(frm, cdt, cdn);
-	},
-});
+}
 
 // Mirrors the server's HiringReceipt.calculate_row_amounts() — a live
 // preview only, since validate() recomputes authoritatively on save.

@@ -31,6 +31,8 @@ from frappe import _
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import getdate, today
 
+from oerp_custom.overrides.hiring_vehicle import unit_label
+
 REFERENCE_FIELD = "custom_reference_hiring_request"
 
 
@@ -75,6 +77,9 @@ def create_purchase_order(source_name):
 
 	def update_item(source_row, target_row, source_parent):
 		target_row.stock_qty = target_row.qty
+		# equipment + reg. no. together identify the hired unit (matched again on the Purchase Receipt)
+		if source_row.vehicle_number:
+			target_row.description = unit_label(source_row.equipment_name, source_row.equipment, source_row.vehicle_number)
 		# reqd on Purchase Order Item, and cannot be before the PO's own
 		# transaction_date (defaults to today, since we never set it
 		# explicitly). The contract's start date is often in the past by

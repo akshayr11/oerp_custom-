@@ -33,7 +33,7 @@ def create_hiring_receipt(source_name):
 	hr.service_year = date.year
 
 	for row in source.details:
-		details = get_row_details(source.hiring_contract, source_name, row.equipment)
+		details = get_row_details(source.hiring_contract, source_name, row.equipment, row.vehicle_number)
 		hr.append("timesheets", {"timesheet": source_name, "equipment": row.equipment, **details})
 
 	return hr

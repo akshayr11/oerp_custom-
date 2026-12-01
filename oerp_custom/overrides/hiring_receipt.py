@@ -80,6 +80,8 @@ from frappe import _
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import flt, getdate
 
+from oerp_custom.overrides.hiring_vehicle import find_unit, get_contract_units, norm, unit_label
+
 DAY_FIELDS = [f"day_{d}" for d in range(1, 32)]
 MONTH_NUM = {
 	"January": 1, "February": 2, "March": 3, "April": 4, "May": 5, "June": 6,
@@ -141,11 +143,11 @@ def equipment_in_timesheet_query(doctype, txt, searchfield, start, page_len, fil
 
 	return frappe.db.sql(
 		"""
-		select distinct equipment, equipment_name
+		select distinct equipment, equipment_name, vehicle_number
 		from `tabEquipment Timesheet Detail`
 		where parent = %(timesheet)s and parenttype = 'Equipment Timesheet'
-		  and equipment like %(txt)s
-		order by equipment
+		  and (equipment like %(txt)s or equipment_name like %(txt)s or vehicle_number like %(txt)s)
+		order by equipment, vehicle_number
 		limit %(start)s, %(page_len)s
 		""",
 		{"timesheet": timesheet, "txt": f"%{txt}%", "start": start, "page_len": page_len},
@@ -158,20 +160,25 @@ def equipment_in_timesheet_query(doctype, txt, searchfield, start, page_len, fil
 
 
 @frappe.whitelist()
-def get_row_details(hiring_contract, timesheet, equipment):
+def get_row_details(hiring_contract, timesheet, equipment, vehicle_number=None):
+	"""The receipt row of a unit (equipment + Vehicle Reg. No.) of the timesheet."""
 	ts = frappe.get_doc("Equipment Timesheet", timesheet)
-	ts_row = next((r for r in ts.details if r.equipment == equipment), None)
-	if not ts_row:
-		frappe.throw(_("{0} does not appear on timesheet {1}.").format(equipment, timesheet))
+	ts_rows = [r for r in ts.details if r.equipment == equipment]
+	if vehicle_number:
+		ts_rows = [r for r in ts_rows if norm(r.vehicle_number) == norm(vehicle_number)]
+	if not ts_rows:
+		frappe.throw(
+			_("{0} does not appear on timesheet {1}.").format(unit_label(None, equipment, vehicle_number), timesheet)
+		)
+	if len(ts_rows) > 1:
+		frappe.throw(
+			_("{0} is on timesheet {1} with more than one vehicle ({2}): enter the Vehicle Reg. No.").format(
+				equipment, timesheet, ", ".join(r.vehicle_number or "-" for r in ts_rows)
+			)
+		)
+	ts_row = ts_rows[0]
 
-	contract_row = frappe.db.get_value(
-		"Hiring Contract Item",
-		{"parent": hiring_contract, "parenttype": "Hiring Contract", "equipment": equipment},
-		["uom", "frequency", "rate"],
-		as_dict=True,
-	)
-	if not contract_row:
-		frappe.throw(_("{0} is not on contract {1}.").format(equipment, hiring_contract))
+	contract_row = find_unit(get_contract_units(hiring_contract), equipment, ts_row.vehicle_number, hiring_contract)
 
 	billing_frequency = contract_row.frequency or "Daily"
 	days_worked = sum(1 for f in DAY_FIELDS if flt(ts_row.get(f)) > 0)
@@ -209,7 +216,8 @@ def get_row_details(hiring_contract, timesheet, equipment):
 	vat_amount = net_amount * vat_rate / 100 if vat_rate else 0
 
 	return {
-		"equipment_description": f"{ts_row.equipment_name or equipment} ({ts_row.vehicle_number or ''})".strip(),
+		"vehicle_number": ts_row.vehicle_number,
+		"equipment_description": unit_label(ts_row.equipment_name, equipment, ts_row.vehicle_number),
 		"uom": uom,
 		"billing_frequency": billing_frequency,
 		"monthly_rate": monthly_rate,
@@ -262,7 +270,7 @@ def get_timesheets_for_period(hiring_contract, service_month, service_year):
 	for ts in timesheets:
 		ts_doc = frappe.get_doc("Equipment Timesheet", ts.name)
 		for detail in ts_doc.details:
-			details = get_row_details(hiring_contract, ts.name, detail.equipment)
+			details = get_row_details(hiring_contract, ts.name, detail.equipment, detail.vehicle_number)
 			rows.append({"timesheet": ts.name, "equipment": detail.equipment, **details})
 	return rows
 
@@ -333,10 +341,15 @@ def create_purchase_receipt(hiring_receipt_name):
 			)
 		)
 
-	po_items_by_item_code = {
-		row.item_code: row.name
-		for row in frappe.get_all("Purchase Order Item", filters={"parent": po_name}, fields=["item_code", "name"])
-	}
+	# PO lines by item + description (which carries the Vehicle Reg. No.), else by item when unique
+	po_items = frappe.get_all(
+		"Purchase Order Item", filters={"parent": po_name}, fields=["item_code", "name", "description"]
+	)
+	po_items_by_unit = {(d.item_code, frappe.utils.strip_html(d.description or "").strip()): d.name for d in po_items}
+	po_item_count = {}
+	for d in po_items:
+		po_item_count[d.item_code] = po_item_count.get(d.item_code, 0) + 1
+	po_items_by_item_code = {d.item_code: d.name for d in po_items if po_item_count[d.item_code] == 1}
 
 	def set_missing_values(source, target):
 		# get_mapped_doc copies over any field the source and target share
@@ -379,7 +392,12 @@ def create_purchase_receipt(hiring_receipt_name):
 		# UOM equality whenever purchase_order_item is set, so that
 		# per-line reference is left out for Monthly rows. The parent
 		# purchase_order link is kept either way for traceability.
-		po_item_name = po_items_by_item_code.get(row.equipment) if row.billing_frequency != "Monthly" else None
+		po_item_name = (
+			po_items_by_unit.get((row.equipment, (row.equipment_description or "").strip()))
+			or po_items_by_item_code.get(row.equipment)
+			if row.billing_frequency != "Monthly"
+			else None
+		)
 		pr.append(
 			"items",
 			{
@@ -418,11 +436,9 @@ def _pr_line_values(hiring_contract, row):
 	if row.billing_frequency != "Monthly":
 		return {"uom": row.uom, "qty": flt(row.quantity), "rate": flt(row.rate)}
 
-	contract_rate = frappe.db.get_value(
-		"Hiring Contract Item",
-		{"parent": hiring_contract, "parenttype": "Hiring Contract", "equipment": row.equipment},
-		"rate",
-	)
+	contract_rate = find_unit(
+		get_contract_units(hiring_contract), row.equipment, row.get("vehicle_number"), hiring_contract
+	).rate
 	threshold = flt(frappe.db.get_value("Hiring Contract", hiring_contract, "total_operational_hours"))
 	capacity_hours = _month_capacity_hours(row.service_from, threshold)
 	qty = flt(row.normal_hours) / capacity_hours if capacity_hours else flt(row.normal_hours)

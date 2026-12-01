@@ -55,6 +55,11 @@ frappe.ui.form.on("Equipment Timesheet", {
 	},
 });
 
+// equipment + Vehicle Reg. No. together identify a hired unit
+function unit_key(equipment, vehicle_number) {
+	return `${equipment || ""}::${(vehicle_number || "").trim().toUpperCase()}`;
+}
+
 function recalculate_all_rows(frm) {
 	(frm.doc.details || []).forEach((row) => recalculate_row(frm, row.doctype, row.name));
 }
@@ -63,6 +68,9 @@ const NOT_BILLABLE_STATUSES = new Set(["Idle", "Overtime", "Off", "De-hired"]);
 
 frappe.ui.form.on("Equipment Timesheet Detail", {
 	equipment(frm, cdt, cdn) {
+		recalculate_row(frm, cdt, cdn);
+	},
+	vehicle_number(frm, cdt, cdn) {
 		recalculate_row(frm, cdt, cdn);
 	},
 	status(frm, cdt, cdn) {
@@ -243,7 +251,7 @@ function recalculate_row(frm, cdt, cdn) {
 			// Breakdown as a deficit-from-threshold only applies to
 			// Monthly-billed contract items — everything else keeps 0,
 			// same as before.
-			row.breakdown_hours = monthly_equipment.has(row.equipment) ? deficit : 0;
+			row.breakdown_hours = monthly_equipment.has(unit_key(row.equipment, row.vehicle_number)) ? deficit : 0;
 		} else {
 			row.normal_hours = day_total;
 			row.overtime_hours = 0;
@@ -299,12 +307,12 @@ function get_monthly_equipment_set(frm) {
 					parenttype: "Hiring Contract",
 					frequency: "Monthly",
 				},
-				fields: ["equipment"],
+				fields: ["equipment", "vehicle_number"],
 				limit_page_length: 0,
 			},
 		})
 		.then((r) => {
-			frm._monthly_equipment_set = new Set((r.message || []).map((d) => d.equipment));
+			frm._monthly_equipment_set = new Set((r.message || []).map((d) => unit_key(d.equipment, d.vehicle_number)));
 			return frm._monthly_equipment_set;
 		});
 }

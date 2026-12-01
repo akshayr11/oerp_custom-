@@ -8,6 +8,7 @@
  "field_order": [
   "timesheet",
   "equipment",
+  "vehicle_number",
   "equipment_description",
   "uom",
   "billing_frequency",
@@ -45,6 +46,13 @@
    "label": "Equipment",
    "options": "Item",
    "reqd": 1
+  },
+  {
+   "fieldname": "vehicle_number",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Vehicle Reg. No.",
+   "columns": 1
   },
   {
    "fieldname": "equipment_description",
@@ -207,5 +215,6 @@
  "row_format": "Dynamic",
  "sort_field": "creation",
  "sort_order": "DESC",
- "states": []
+ "states": [],
+ "modified": "2026-12-01 12:00:00.000000"
 }

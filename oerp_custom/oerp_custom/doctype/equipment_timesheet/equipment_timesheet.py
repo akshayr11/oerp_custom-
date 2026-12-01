@@ -48,9 +48,34 @@ NOT_BILLABLE_STATUSES = {"Idle", "Overtime", "Off", "De-hired"}
 class EquipmentTimesheet(Document):
 	def validate(self):
 		self.set_month_label()
+		self.set_contract_units()
 		self.calculate_hours()
 		self.validate_no_duplicate_period()
 		self.validate_rejection_remarks()
+
+	def set_contract_units(self):
+		"""Each row is a unit of the contract (equipment + Vehicle Reg. No.), once per timesheet."""
+		from oerp_custom.overrides.hiring_vehicle import find_unit, get_contract_units, unit_key, unit_label
+
+		if not self.hiring_contract:
+			return
+		units = get_contract_units(self.hiring_contract)
+		seen = {}
+		for row in self.get("details") or []:
+			if not row.equipment:
+				continue
+			unit = find_unit(units, row.equipment, row.vehicle_number, self.hiring_contract)
+			row.vehicle_number = unit.vehicle_number or row.vehicle_number
+			if not row.rate:
+				row.rate = unit.rate
+			key = unit_key(row.equipment, row.vehicle_number)
+			if key in seen:
+				frappe.throw(
+					_("Row {0}: {1} is already on row {2}.").format(
+						row.idx, frappe.bold(unit_label(row.equipment_name, row.equipment, row.vehicle_number)), seen[key]
+					)
+				)
+			seen[key] = row.idx
 
 	def set_month_label(self):
 		if self.service_from_date:
@@ -71,17 +96,21 @@ class EquipmentTimesheet(Document):
 	def calculate_hours(self):
 		threshold = flt(frappe.db.get_value("Hiring Contract", self.hiring_contract, "total_operational_hours"))
 		active_day_fields = self.get_active_day_fields()
-		monthly_equipment = set(
-			frappe.get_all(
+		from oerp_custom.overrides.hiring_vehicle import unit_key
+
+		# Monthly-billed units (equipment + Vehicle Reg. No.)
+		monthly_equipment = {
+			unit_key(d.equipment, d.vehicle_number)
+			for d in frappe.get_all(
 				"Hiring Contract Item",
 				filters={
 					"parent": self.hiring_contract,
 					"parenttype": "Hiring Contract",
 					"frequency": "Monthly",
 				},
-				pluck="equipment",
+				fields=["equipment", "vehicle_number"],
 			)
-		)
+		}
 
 		total_normal = total_ot = total_bd = 0
 
@@ -106,7 +135,9 @@ class EquipmentTimesheet(Document):
 						deficit += max(0, threshold - value)
 					row.normal_hours = normal
 					row.overtime_hours = overtime
-					row.breakdown_hours = deficit if row.equipment in monthly_equipment else 0
+					row.breakdown_hours = (
+						deficit if unit_key(row.equipment, row.vehicle_number) in monthly_equipment else 0
+					)
 				else:
 					# No cap configured on the contract — nothing to compare
 					# against, so all hours count as normal.
@@ -131,13 +162,17 @@ class EquipmentTimesheet(Document):
 		if not (self.hiring_contract and self.service_from_date and self.service_to_date):
 			return
 
-		equipment_codes = [row.equipment for row in self.get("details") or [] if row.equipment]
+		from oerp_custom.overrides.hiring_vehicle import unit_key, unit_label
+
+		units = {unit_key(row.equipment, row.vehicle_number) for row in self.get("details") or [] if row.equipment}
+		equipment_codes = list({row.equipment for row in self.get("details") or [] if row.equipment})
 		if not equipment_codes:
 			return
 
-		conflict = frappe.db.sql(
+		# the same unit (equipment + Vehicle Reg. No.); other vehicles of the equipment are fine
+		conflicts = frappe.db.sql(
 			"""
-			select et.name, etd.equipment
+			select et.name, etd.equipment, etd.equipment_name, etd.vehicle_number
 			from `tabEquipment Timesheet` et
 			inner join `tabEquipment Timesheet Detail` etd
 				on etd.parent = et.name and etd.parenttype = 'Equipment Timesheet'
@@ -147,7 +182,6 @@ class EquipmentTimesheet(Document):
 			  and etd.equipment in %(equipment_codes)s
 			  and et.service_from_date <= %(service_to_date)s
 			  and et.service_to_date >= %(service_from_date)s
-			limit 1
 			""",
 			{
 				"hiring_contract": self.hiring_contract,
@@ -158,12 +192,16 @@ class EquipmentTimesheet(Document):
 			},
 			as_dict=True,
 		)
+		conflict = next((c for c in conflicts if unit_key(c.equipment, c.vehicle_number) in units), None)
 		if conflict:
 			frappe.throw(
 				_(
 					"{0} already has a timesheet ({1}) covering an overlapping period against this "
 					"contract — adjust the period or remove this equipment."
-				).format(frappe.bold(conflict[0].equipment), frappe.bold(conflict[0].name))
+				).format(
+					frappe.bold(unit_label(conflict.equipment_name, conflict.equipment, conflict.vehicle_number)),
+					frappe.bold(conflict.name),
+				)
 			)
 
 	def validate_rejection_remarks(self):

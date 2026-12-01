@@ -9,6 +9,9 @@ from frappe.utils import flt
 
 class HiringContract(Document):
 	def validate(self):
+		from oerp_custom.overrides.hiring_vehicle import validate_contract_units
+
+		validate_contract_units(self)
 		self.calculate_totals()
 		self.validate_rejection_remarks()
 

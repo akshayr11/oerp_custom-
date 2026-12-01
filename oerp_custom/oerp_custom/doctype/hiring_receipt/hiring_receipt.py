@@ -9,9 +9,25 @@ from frappe.utils import flt
 
 class HiringReceipt(Document):
 	def validate(self):
+		self.validate_units()
 		self.calculate_row_amounts()
 		self.calculate_totals()
 		self.validate_rejection_remarks()
+
+	def validate_units(self):
+		"""A timesheet's unit (equipment + Vehicle Reg. No.) once on the receipt."""
+		from oerp_custom.overrides.hiring_vehicle import unit_key
+
+		seen = {}
+		for row in self.get("timesheets") or []:
+			key = (row.timesheet, *unit_key(row.equipment, row.get("vehicle_number")))
+			if key in seen:
+				frappe.throw(
+					_("Row {0}: {1} of timesheet {2} is already on row {3}.").format(
+						row.idx, frappe.bold(row.equipment_description or row.equipment), row.timesheet, seen[key]
+					)
+				)
+			seen[key] = row.idx
 
 	def calculate_row_amounts(self):
 		"""Recomputed on every save, not just when a row is first added —
