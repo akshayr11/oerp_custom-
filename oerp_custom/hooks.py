@@ -57,6 +57,7 @@ doctype_js = {
     "Supplier Quotation": "public/js/supplier_quotation.js",
     "Payment Entry": "public/js/payment_entry.js",
     "Item": "public/js/item.js",
+    "Blanket Order": "public/js/blanket_order.js",
     "Period Closing Voucher": "public/js/period_closing_voucher.js",
 }
 
@@ -102,6 +103,14 @@ doc_events = {
     },
     "Supplier Quotation": {
         "validate": "oerp_custom.overrides.supplier_quotation.validate_no_duplicate_rfq_quotation",
+    },
+    # Blanket Order: made on the server (its overrides / js files are not in this repo yet)
+    "Blanket Order": {
+        "before_insert": "oerp_custom.overrides.blanket_order.before_insert_blanket_order",
+        "validate": [
+            "oerp_custom.overrides.vendor_contract.validate_blanket_order_link",
+            "oerp_custom.overrides.blanket_order.validate_service_type_locked",
+        ],
     },
 }
 
