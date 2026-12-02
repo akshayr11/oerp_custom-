@@ -1,5 +1,27 @@
 import frappe
+from frappe import _
 from frappe.model.naming import make_autoname
+
+
+def validate_client_po_cost_center(doc, method=None):
+    """A chosen Client PO must belong to this Stock Entry's own Cost Center.
+
+    The client only filters the Client PO dropdown to make this pleasant
+    (public/js/stock_entry.js); this is what actually enforces it for
+    API/import-created Stock Entries -- same convention as
+    oerp_custom.overrides.item.validate_item_category.
+    """
+    if not doc.get("custom_client_po"):
+        return
+
+    po_cost_center = frappe.db.get_value("Client PO", doc.custom_client_po, "cost_center")
+    if po_cost_center and po_cost_center != doc.cost_center:
+        frappe.throw(
+            _("Client PO {0} belongs to Cost Center {1}, not {2}.").format(
+                frappe.bold(doc.custom_client_po), frappe.bold(po_cost_center), frappe.bold(doc.cost_center)
+            ),
+            title=_("Client PO / Cost Center Mismatch"),
+        )
 
 
 def create_tool_registry_records(doc, method):

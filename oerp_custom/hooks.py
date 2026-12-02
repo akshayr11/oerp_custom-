@@ -59,6 +59,8 @@ doctype_js = {
     "Item": "public/js/item.js",
     "Blanket Order": "public/js/blanket_order.js",
     "Period Closing Voucher": "public/js/period_closing_voucher.js",
+    "Sales Invoice": "public/js/sales_invoice.js",
+    "Stock Entry": "public/js/stock_entry.js",
 }
 
 doc_events = {
@@ -87,7 +89,9 @@ doc_events = {
         "validate": "oerp_custom.overrides.service_naming.validate_material_request",
     },
     "Stock Entry": {
-        "on_submit": "oerp_custom.overrides.stock_entry.create_tool_registry_records"
+        "on_submit": "oerp_custom.overrides.stock_entry.create_tool_registry_records",
+        # A chosen Client PO must belong to this Stock Entry's own Cost Center.
+        "validate": "oerp_custom.overrides.stock_entry.validate_client_po_cost_center",
     },
     "Item": {
         "validate": [
@@ -103,6 +107,10 @@ doc_events = {
     },
     "Supplier Quotation": {
         "validate": "oerp_custom.overrides.supplier_quotation.validate_no_duplicate_rfq_quotation",
+    },
+    "Sales Invoice": {
+        # A named Sales Contract must belong to this invoice's own Customer.
+        "validate": "oerp_custom.overrides.sales_contract.validate_contract_customer_match",
     },
     # Blanket Order: made on the server (its overrides / js files are not in this repo yet)
     "Blanket Order": {
