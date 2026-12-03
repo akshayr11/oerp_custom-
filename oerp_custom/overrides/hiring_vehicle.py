@@ -55,6 +55,28 @@ def find_unit(units, equipment, vehicle_number, hiring_contract=None, throw=True
 	)
 
 
+def find_timesheet_unit(details, equipment, vehicle_number, timesheet=None, throw=True):
+	"""The Equipment Timesheet Detail row of the equipment + reg. no.; without a reg. no. the
+	equipment's only row. Mirrors find_unit, but against a timesheet's own rows rather than a
+	contract's.
+	"""
+	rows = [r for r in details if r.equipment == equipment]
+	if vehicle_number:
+		rows = [r for r in rows if norm(r.vehicle_number) == norm(vehicle_number)]
+	if len(rows) == 1:
+		return rows[0]
+	if not throw:
+		return None
+	label = unit_label(None, equipment, vehicle_number)
+	if not rows:
+		frappe.throw(_("{0} does not appear on timesheet {1}.").format(frappe.bold(label), timesheet or ""))
+	frappe.throw(
+		_("{0} is on timesheet {1} with more than one vehicle ({2}): enter the Vehicle Reg. No.").format(
+			frappe.bold(label), timesheet or "", ", ".join(r.vehicle_number or "-" for r in rows)
+		)
+	)
+
+
 def validate_contract_units(doc, method=None):
 	"""Hiring Contract validate."""
 	count = {}

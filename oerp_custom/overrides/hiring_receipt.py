@@ -80,7 +80,7 @@ from frappe import _
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import flt, getdate
 
-from oerp_custom.overrides.hiring_vehicle import find_unit, get_contract_units, norm, unit_label
+from oerp_custom.overrides.hiring_vehicle import find_timesheet_unit, find_unit, get_contract_units, unit_label
 
 DAY_FIELDS = [f"day_{d}" for d in range(1, 32)]
 MONTH_NUM = {
@@ -163,20 +163,7 @@ def equipment_in_timesheet_query(doctype, txt, searchfield, start, page_len, fil
 def get_row_details(hiring_contract, timesheet, equipment, vehicle_number=None):
 	"""The receipt row of a unit (equipment + Vehicle Reg. No.) of the timesheet."""
 	ts = frappe.get_doc("Equipment Timesheet", timesheet)
-	ts_rows = [r for r in ts.details if r.equipment == equipment]
-	if vehicle_number:
-		ts_rows = [r for r in ts_rows if norm(r.vehicle_number) == norm(vehicle_number)]
-	if not ts_rows:
-		frappe.throw(
-			_("{0} does not appear on timesheet {1}.").format(unit_label(None, equipment, vehicle_number), timesheet)
-		)
-	if len(ts_rows) > 1:
-		frappe.throw(
-			_("{0} is on timesheet {1} with more than one vehicle ({2}): enter the Vehicle Reg. No.").format(
-				equipment, timesheet, ", ".join(r.vehicle_number or "-" for r in ts_rows)
-			)
-		)
-	ts_row = ts_rows[0]
+	ts_row = find_timesheet_unit(ts.details, equipment, vehicle_number, timesheet)
 
 	contract_row = find_unit(get_contract_units(hiring_contract), equipment, ts_row.vehicle_number, hiring_contract)
 

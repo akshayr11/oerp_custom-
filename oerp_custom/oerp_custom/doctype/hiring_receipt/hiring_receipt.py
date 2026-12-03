@@ -15,11 +15,22 @@ class HiringReceipt(Document):
 		self.validate_rejection_remarks()
 
 	def validate_units(self):
-		"""A timesheet's unit (equipment + Vehicle Reg. No.) once on the receipt."""
-		from oerp_custom.overrides.hiring_vehicle import unit_key
+		"""A timesheet's unit (equipment + Vehicle Reg. No.) once on the receipt, and each
+		row's own pairing must be a real row on that Equipment Timesheet -- the client only
+		fetches/fills this nicely (hiring_receipt.js); this is what actually enforces it for
+		API/import-created Hiring Receipts, same convention as
+		oerp_custom.overrides.item.validate_item_category.
+		"""
+		from oerp_custom.overrides.hiring_vehicle import find_timesheet_unit, unit_key
 
+		details_by_timesheet = {}
 		seen = {}
 		for row in self.get("timesheets") or []:
+			if row.timesheet and row.equipment:
+				if row.timesheet not in details_by_timesheet:
+					details_by_timesheet[row.timesheet] = frappe.get_doc("Equipment Timesheet", row.timesheet).details
+				find_timesheet_unit(details_by_timesheet[row.timesheet], row.equipment, row.get("vehicle_number"), row.timesheet)
+
 			key = (row.timesheet, *unit_key(row.equipment, row.get("vehicle_number")))
 			if key in seen:
 				frappe.throw(
