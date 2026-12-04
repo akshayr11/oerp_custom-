@@ -1,0 +1,110 @@
+// Blanket Order form.
+//
+// - Vendor Contract: picking a submitted contract fills supplier, dates,
+//   service type, total operational hours, Reg No, terms and the item rows
+//   incl. Item Tax Template (server:
+//   oerp_custom.overrides.vendor_contract.get_vendor_contract_details).
+// - Naming series follows Service Type (BLR-MAT / BLR-SER / BLR-HIR / BLR-OTH).
+// - Items are not filtered here: they come from the Vendor Contract, whose
+//   item table is filtered by Service Type (see vendor_contract.js).
+
+// Keep in sync with BLANKET_ORDER_SERIES in overrides/blanket_order.py
+const BO_SERIES = {
+	Material: "BLR-MAT-.YYYY.-.#####",
+	Service: "BLR-SER-.YYYY.-.#####",
+	Hiring: "BLR-HIR-.YYYY.-.#####",
+	Assets: "BLR-AST-.YYYY.-.#####",
+};
+const BO_DEFAULT_SERIES = "BLR-OTH-.YYYY.-.#####";
+
+// Custom Fields on Blanket Order (Customize Form).
+// Keep in sync with BO_VENDOR_CONTRACT_FIELD / BO_SERVICE_TYPE_FIELD in overrides/vendor_contract.py
+
+function set_bo_queries(frm) {
+	frm.set_query("custom_vendor_contract", () => ({
+		filters: {
+			docstatus: 1,
+			...(frm.doc.supplier ? { vendor: frm.doc.supplier } : {}),
+		},
+	}));
+}
+
+frappe.ui.form.on("Blanket Order", {
+	setup(frm) {
+		set_bo_queries(frm);
+	},
+
+	refresh(frm) {
+		if (frm.is_new()) {
+			// Series follows Service Type; users don't pick it by hand
+			frm.set_df_property("naming_series", "read_only", 1);
+			frm.trigger("custom_service_type");
+
+			if (frm.doc.custom_vendor_contract && !frm.doc.supplier) {
+				frm.trigger("custom_vendor_contract");
+			}
+		}
+	},
+
+	custom_service_type(frm) {
+		if (!frm.is_new()) return;
+		frm.set_value("naming_series", BO_SERIES[frm.doc.custom_service_type] || BO_DEFAULT_SERIES);
+	},
+
+	async custom_vendor_contract(frm) {
+		if (!frm.doc.custom_vendor_contract) return;
+
+		const { message: d } = await frappe.call({
+			method: "oerp_custom.overrides.vendor_contract.get_vendor_contract_details",
+			args: { vendor_contract: frm.doc.custom_vendor_contract },
+			freeze: true,
+		});
+		if (!d) return;
+
+		await frm.set_value({
+			blanket_order_type: "Purchasing",
+			supplier: d.supplier,
+			from_date: d.from_date,
+			to_date: d.to_date,
+			custom_service_type: d.service_type, // fires custom_service_type -> sets series
+			custom_total_operational_hours: d.total_operational_hours || 0,
+			custom_reg_no: d.reg_no || null,
+		});
+
+		// Terms: template first (ERPNext fills the text from it), then the
+		// contract's own text wins once that fetch has finished.
+		if (d.tc_name) {
+			await frm.set_value("tc_name", d.tc_name);
+		}
+		if (d.terms) {
+			frappe.after_ajax(() => frm.set_value("terms", d.terms));
+		}
+
+		frm.clear_table("items");
+		for (const r of d.items) {
+			if (!r.item_code) continue;
+			const row = frm.add_child("items");
+			await frappe.model.set_value(row.doctype, row.name, "item_code", r.item_code);
+			await frappe.model.set_value(row.doctype, row.name, {
+				qty: r.qty,
+				rate: r.rate,
+				custom_item_tax_template: r.item_tax_template || null,
+			});
+		}
+		frm.refresh_field("items");
+
+		if (d.skipped && d.skipped.length) {
+			frappe.msgprint({
+				title: __("Items Not Added"),
+				indicator: "orange",
+				message:
+					__("These contract items do not fit Service Type {0} and were left out:", [
+						`<b>${frappe.utils.escape_html(d.service_type || "")}</b>`,
+					]) +
+					"<ul>" +
+					d.skipped.map((s) => `<li>${frappe.utils.escape_html(s)}</li>`).join("") +
+					"</ul>",
+			});
+		}
+	},
+});

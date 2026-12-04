@@ -12,24 +12,31 @@
   "item_name",
   "item_description",
   "uom",
+  "qty",
   "rate",
-  "currency"
+  "currency",
+  "item_tax_template"
  ],
  "fields": [
   {
    "fieldname": "section_break_cbvg",
-   "fieldtype": "Section Break"
+   "fieldtype": "Section Break",
+   "label": "Item Tax Template"
   },
   {
+   "columns": 2,
    "fieldname": "item",
    "fieldtype": "Link",
+   "in_list_view": 1,
    "label": "Item",
    "options": "Item"
   },
   {
+   "columns": 2,
    "fetch_from": "item.item_name",
    "fieldname": "item_name",
    "fieldtype": "Data",
+   "in_list_view": 1,
    "label": "Item Name"
   },
   {
@@ -39,14 +46,25 @@
    "label": "Item Description"
   },
   {
+   "columns": 1,
    "fetch_from": "item.stock_uom",
    "fieldname": "uom",
    "fieldtype": "Data",
+   "in_list_view": 1,
    "label": "UOM"
   },
   {
+   "columns": 1,
+   "fieldname": "qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Qty"
+  },
+  {
+   "columns": 2,
    "fieldname": "rate",
    "fieldtype": "Float",
+   "in_list_view": 1,
    "label": "Rate"
   },
   {
@@ -54,13 +72,21 @@
    "fieldtype": "Link",
    "label": "Currency",
    "options": "Currency"
+  },
+  {
+   "columns": 2,
+   "fieldname": "item_tax_template",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Item Tax Template",
+   "options": "Item Tax Template"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-08-18 15:36:40.112598",
+ "modified": "2026-12-04 00:30:00.000000",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Vendor Contract Items Table",

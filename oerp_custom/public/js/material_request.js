@@ -51,13 +51,21 @@ frappe.ui.form.on("Material Request", {
 		// with frappe.model.add_child + direct property assignment, which
 		// never fires the "item_code" row trigger below — so those rows
 		// would otherwise never get a Last Purchase UOM. Backfill any row
-		// that has an item but no UOM yet, same as fetch_from self-heals.
-		(frm.doc.items || []).forEach((row) => {
+		// that has an item but no UOM yet, same as fetch_from self-heals
+        
+        // (frm.doc.items || []).forEach((row) => {
+		// 	if (row.item_code && !row.custom_last_purchase_uom) {
+		// 		update_last_purchase_uom(frm, row.doctype, row.name);
+		// 	}
+		// });
+	},
+    before_save(frm) {
+        (frm.doc.items || []).forEach((row) => {
 			if (row.item_code && !row.custom_last_purchase_uom) {
 				update_last_purchase_uom(frm, row.doctype, row.name);
 			}
 		});
-	},
+    },
 
 	custom_by_service_(frm) {
 		if (frm.doc.custom_by_service_) {

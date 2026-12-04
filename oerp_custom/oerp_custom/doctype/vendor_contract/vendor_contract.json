@@ -14,6 +14,8 @@
   "vendor_name",
   "payment_term",
   "type_of_service",
+  "service_type",
+  "material_request",
   "column_break_t51k",
   "contract_no",
   "contract_title",
@@ -21,6 +23,9 @@
   "contract_end_date",
   "contract_value",
   "column_break_kmkz",
+  "cost_center",
+  "total_operational_hours",
+  "reg_no",
   "items_section",
   "vendor_contract_items_table",
   "section_break_cqlh",
@@ -74,6 +79,20 @@
    "label": "Type of Service"
   },
   {
+   "fieldname": "service_type",
+   "fieldtype": "Select",
+   "label": "Contract Type",
+   "options": "\nMaterial\nService\nHiring\nAssets"
+  },
+  {
+   "fieldname": "material_request",
+   "fieldtype": "Link",
+   "label": "Material Request",
+   "options": "Material Request",
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
    "fieldname": "column_break_t51k",
    "fieldtype": "Column Break"
   },
@@ -100,11 +119,42 @@
   {
    "fieldname": "contract_value",
    "fieldtype": "Float",
-   "label": "Contract Value"
+   "label": "Contract Value",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_kmkz",
    "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.service_type=='Hiring'",
+   "fieldname": "cost_center",
+   "fieldtype": "Link",
+   "label": "Cost Center",
+   "options": "Cost Center"
+  },
+  {
+   "depends_on": "eval:doc.service_type=='Hiring'",
+   "fieldname": "total_operational_hours",
+   "fieldtype": "Float",
+   "label": "Total Operational Hours"
+  },
+  {
+   "fieldname": "reg_no",
+   "fieldtype": "Data",
+   "label": "Reg No",
+   "mandatory_depends_on": "eval:doc.service_type=='Hiring'"
+  },
+  {
+   "fieldname": "items_section",
+   "fieldtype": "Section Break",
+   "label": "Items"
+  },
+  {
+   "fieldname": "vendor_contract_items_table",
+   "fieldtype": "Table",
+   "label": "Vendor Contract Items Table",
+   "options": "Vendor Contract Items Table"
   },
   {
    "fieldname": "section_break_cqlh",
@@ -124,24 +174,19 @@
    "fieldname": "remarks",
    "fieldtype": "Small Text",
    "label": "Remarks"
-  },
-  {
-   "fieldname": "items_section",
-   "fieldtype": "Section Break",
-   "label": "Items"
-  },
-  {
-   "fieldname": "vendor_contract_items_table",
-   "fieldtype": "Table",
-   "label": "Vendor Contract Items Table",
-   "options": "Vendor Contract Items Table"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
- "links": [],
- "modified": "2026-08-18 15:39:24.384539",
+ "links": [
+  {
+   "group": "Purchasing",
+   "link_doctype": "Blanket Order",
+   "link_fieldname": "custom_vendor_contract"
+  }
+ ],
+ "modified": "2026-12-04 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Vendor Contract",
