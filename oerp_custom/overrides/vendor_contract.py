@@ -20,13 +20,13 @@
 - set_contract_value: Vendor Contract validate; contract_value = sum of
   qty * rate over the item rows (read-only field, always recomputed).
 - validate_hiring_fields: Vendor Contract validate; a Hiring contract needs a
-  Reg No (header); for other types Cost Center and Total Operational Hours
-  (shown only for Hiring) are cleared.
+  Reg No on every item row; for other types Cost Center and Total Operational
+  Hours (shown only for Hiring) are cleared.
 
 Vendor Contract fieldnames used: vendor, contract_start_date,
-contract_end_date, service_type (label "Contract Type"), cost_center,
-total_operational_hours, reg_no, vendor_contract_items_table
-(child: item, qty, rate, item_tax_template).
+contract_end_date, company, service_type (label "Contract Type"), cost_center,
+total_operational_hours, vendor_contract_items_table
+(child: item, qty, rate, item_tax_template, reg_no).
 """
 
 import frappe
@@ -39,7 +39,8 @@ from frappe.utils import flt, get_link_to_form
 BO_VENDOR_CONTRACT_FIELD = "custom_vendor_contract"
 BO_SERVICE_TYPE_FIELD = "custom_service_type"
 BO_HOURS_FIELD = "custom_total_operational_hours"
-BO_REG_NO_FIELD = "custom_reg_no"
+# Custom Field on Blanket Order Item
+BO_ITEM_REG_NO_FIELD = "custom_reg_no"
 
 # Keep in sync with VC_HIRING_ITEM_GROUP in vendor_contract.js
 HIRING_ITEM_GROUP = "Vehicle/Equipment Hiring"
@@ -73,7 +74,6 @@ def make_blanket_order(source_name, target_doc=None):
 					"contract_end_date": "to_date",
 					"service_type": BO_SERVICE_TYPE_FIELD,
 					"total_operational_hours": BO_HOURS_FIELD,
-					"reg_no": BO_REG_NO_FIELD,
 				},
 			},
 			"Vendor Contract Items Table": {
@@ -81,6 +81,7 @@ def make_blanket_order(source_name, target_doc=None):
 				"field_map": {
 					"item": "item_code",
 					"item_tax_template": "custom_item_tax_template",
+					"reg_no": BO_ITEM_REG_NO_FIELD,
 				},
 				"condition": lambda row: bool(row.item),
 			},
@@ -105,6 +106,7 @@ def get_vendor_contract_details(vendor_contract):
 			"qty": flt(row.get("qty") or row.get("quantity")),
 			"rate": flt(row.get("rate")),
 			"item_tax_template": row.get("item_tax_template"),
+			"reg_no": row.get("reg_no"),
 		})
 
 	# Items that don't fit the Service Type are left out and reported.
@@ -131,7 +133,7 @@ def get_vendor_contract_details(vendor_contract):
 		"to_date": vc.contract_end_date,
 		"service_type": vc.service_type,
 		"total_operational_hours": flt(vc.get("total_operational_hours")),
-		"reg_no": vc.get("reg_no"),
+		"company": vc.get("company"),
 		"tc_name": vc.get(tc_field) if tc_field else None,
 		"terms": vc.get(terms_field) if terms_field else None,
 		"items": items,
@@ -224,7 +226,7 @@ def validate_items_for_service_type(doc, method=None):
 
 
 def validate_hiring_fields(doc, method=None):
-	"""Hiring: Reg No (header) mandatory.
+	"""Hiring: Reg No mandatory on every item row.
 	Other types: Cost Center and Total Operational Hours are hidden, so cleared."""
 	if doc.get("service_type") != "Hiring":
 		if doc.get("total_operational_hours"):
@@ -233,8 +235,18 @@ def validate_hiring_fields(doc, method=None):
 			doc.cost_center = None
 		return
 
-	if not (doc.get("reg_no") or "").strip():
-		frappe.throw(_("Reg No is mandatory for a Hiring contract."), title=_("Reg No Required"))
+	missing = [
+		str(r.idx)
+		for r in doc.get("vendor_contract_items_table") or []
+		if r.get("item") and not (r.get("reg_no") or "").strip()
+	]
+	if missing:
+		frappe.throw(
+			_("Reg No is mandatory for a Hiring contract. Missing in row(s): {0}").format(
+				", ".join(missing)
+			),
+			title=_("Reg No Required"),
+		)
 
 
 # ---------------------------------------------------------------------------
@@ -260,9 +272,9 @@ def create_blanket_order_on_submit(doc, method=None):
 	if existing:
 		return
 
-	bo = make_blanket_order(doc.name)
+	bo = make_blanket_order(doc.name)  # company maps from the contract
 	if not bo.get("company"):
-		bo.company = _default_company()
+		bo.company = _default_company()  # older contracts saved before Company existed
 
 	# System action on the user's behalf: Blanket Order rights not required.
 	bo.flags.ignore_permissions = True

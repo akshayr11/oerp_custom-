@@ -10,6 +10,7 @@
   "section_break_u5qq",
   "amended_from",
   "naming_series",
+  "company",
   "vendor",
   "vendor_name",
   "payment_term",
@@ -25,7 +26,6 @@
   "column_break_kmkz",
   "cost_center",
   "total_operational_hours",
-  "reg_no",
   "items_section",
   "vendor_contract_items_table",
   "section_break_cqlh",
@@ -54,6 +54,14 @@
    "hidden": 1,
    "label": "Naming Series",
    "options": "SUP-CONT-.YYYY.-.#####"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1,
+   "remember_last_selected_value": 1
   },
   {
    "fieldname": "vendor",
@@ -140,12 +148,6 @@
    "label": "Total Operational Hours"
   },
   {
-   "fieldname": "reg_no",
-   "fieldtype": "Data",
-   "label": "Reg No",
-   "mandatory_depends_on": "eval:doc.service_type=='Hiring'"
-  },
-  {
    "fieldname": "items_section",
    "fieldtype": "Section Break",
    "label": "Items"
@@ -186,7 +188,7 @@
    "link_fieldname": "custom_vendor_contract"
   }
  ],
- "modified": "2026-12-04 01:00:00.000000",
+ "modified": "2026-12-04 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Vendor Contract",

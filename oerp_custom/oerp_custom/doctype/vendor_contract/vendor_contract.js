@@ -7,7 +7,7 @@
 //     Assets   -> fixed asset items only (Is Fixed Asset = 1)
 //   Re-checked on save in oerp_custom.overrides.vendor_contract.validate_items_for_service_type.
 // - Contract Type (fieldname service_type) = Hiring: Cost Center and Total
-//   Operational Hours are shown and Reg No (header) is mandatory (depends_on in the doctype;
+//   Operational Hours are shown and Reg No is mandatory on item rows (depends_on in the doctype;
 //   server re-check: oerp_custom.overrides.vendor_contract.validate_hiring_fields).
 // - Submit creates and submits the Blanket Order automatically (server:
 //   create_blanket_order_on_submit). Create > Blanket Order shows only when
@@ -85,6 +85,9 @@ frappe.ui.form.on("Vendor Contract", {
 
 	onload(frm) {
 		load_hiring_item_groups(frm);
+		if (frm.is_new() && !frm.doc.company) {
+			frm.set_value("company", frappe.defaults.get_user_default("Company"));
+		}
 	},
 
 	refresh(frm) {
@@ -128,6 +131,8 @@ frappe.ui.form.on("Vendor Contract", {
 		if (frm.doc.service_type === "Hiring") {
 			load_hiring_item_groups(frm);
 		}
+		// Reg No in the item rows turns mandatory/optional with Contract Type.
+		frm.refresh_field("vendor_contract_items_table");
 		// Rows picked under the old Service Type may no longer fit.
 		if ((frm.doc.vendor_contract_items_table || []).some((r) => r.item)) {
 			frappe.show_alert({

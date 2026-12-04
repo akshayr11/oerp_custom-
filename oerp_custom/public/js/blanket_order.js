@@ -1,8 +1,8 @@
 // Blanket Order form.
 //
 // - Vendor Contract: picking a submitted contract fills supplier, dates,
-//   service type, total operational hours, Reg No, terms and the item rows
-//   incl. Item Tax Template (server:
+//   company, service type, total operational hours, terms and the item rows
+//   incl. Item Tax Template and Reg No (server:
 //   oerp_custom.overrides.vendor_contract.get_vendor_contract_details).
 // - Naming series follows Service Type (BLR-MAT / BLR-SER / BLR-HIR / BLR-OTH).
 // - Items are not filtered here: they come from the Vendor Contract, whose
@@ -68,7 +68,7 @@ frappe.ui.form.on("Blanket Order", {
 			to_date: d.to_date,
 			custom_service_type: d.service_type, // fires custom_service_type -> sets series
 			custom_total_operational_hours: d.total_operational_hours || 0,
-			custom_reg_no: d.reg_no || null,
+			...(d.company ? { company: d.company } : {}),
 		});
 
 		// Terms: template first (ERPNext fills the text from it), then the
@@ -89,6 +89,7 @@ frappe.ui.form.on("Blanket Order", {
 				qty: r.qty,
 				rate: r.rate,
 				custom_item_tax_template: r.item_tax_template || null,
+				custom_reg_no: r.reg_no || null,
 			});
 		}
 		frm.refresh_field("items");
