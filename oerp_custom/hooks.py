@@ -119,6 +119,19 @@ doc_events = {
     "Supplier Quotation": {
         "validate": "oerp_custom.overrides.supplier_quotation.validate_no_duplicate_rfq_quotation",
     },
+    "Sales Invoice": {
+        # A named Sales Contract must belong to this invoice's own Customer.
+        "validate": "oerp_custom.overrides.sales_contract.validate_contract_customer_match",
+    },
+    "Hiring Receipt": {
+        "before_insert": "oerp_custom.overrides.workflow_approval_tracking.set_drafted_by",
+        "validate": "oerp_custom.overrides.workflow_approval_tracking.track_workflow_approver",
+    },
+    "Equipment Timesheet": {
+        "before_insert": "oerp_custom.overrides.workflow_approval_tracking.set_drafted_by",
+        "validate": "oerp_custom.overrides.workflow_approval_tracking.track_workflow_approver",
+    },
+    # Blanket Order: made on the server (its overrides / js files are not in this repo yet)
     "Blanket Order": {
         "before_insert": "oerp_custom.overrides.blanket_order.before_insert_blanket_order",
         "validate": [
