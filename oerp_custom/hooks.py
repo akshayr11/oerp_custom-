@@ -50,8 +50,8 @@ doctype_list_js = {
 
 doctype_js = {
     "Purchase Order": [
-	    "public/js/purchase_order.js",
-		"public/js/contract_variation/purchase_order.js",
+        "public/js/purchase_order.js",
+        "public/js/contract_variation/purchase_order.js",
     ],
     "Purchase Receipt": "public/js/purchase_receipt.js",
     "Request for Quotation": "public/js/rfq.js",
@@ -60,103 +60,19 @@ doctype_js = {
     "Payment Entry": "public/js/payment_entry.js",
     "Item": "public/js/item.js",
     "Blanket Order": [
-	    "public/js/blanket_order.js",
-	    "public/js/contract_variation/blanket_order.js",
-	],
+        "public/js/blanket_order.js",
+        "public/js/contract_variation/blanket_order.js",
+    ],
     "Material Request": [
         "public/js/material_request.js",
         "public/js/material_request_contract.js",
-		"public/js/contract_variation/material_request.js",
+        "public/js/contract_variation/material_request.js",
     ],
+    "Period Closing Voucher": "public/js/period_closing_voucher.js",
+    "Sales Invoice": "public/js/sales_invoice.js",
+    "Stock Entry": "public/js/stock_entry.js",
+    "Asset Movement": "public/js/asset_movement.js",
 }
-
-# doc_events = {
-#     "Purchase Order": {
-#         # frappe names the doc BEFORE validate on insert, so the series is
-#         # fixed in before_insert and only verified (warned) in validate.
-#         "before_insert": "oerp_custom.overrides.service_naming.before_insert_purchase_order",
-#         "validate": [
-#             "oerp_custom.overrides.purchase_order.validate_contract_scope",
-#             "oerp_custom.overrides.purchase_order.validate_blanket_order_rate",
-#             # Series follows purchase_type: Service -> PUR-SER, Contract -> PUR-CON.
-#             "oerp_custom.overrides.service_naming.apply_po_naming",
-#             "oerp_custom.overrides.purchase_order.prefix_blanket_order_po_name",
-#         ],
-#         "before_submit": "oerp_custom.overrides.purchase_order.validate_po_date_within_blanket_order",
-#         "on_submit": "oerp_custom.overrides.purchase_order.update_blanket_order_ordered_value",
-#         "on_cancel": "oerp_custom.overrides.purchase_order.update_blanket_order_ordered_value",
-#         "on_update_after_submit": "oerp_custom.overrides.purchase_order.update_blanket_order_ordered_value",
-#     },
-#     # "Material Request": {
-#     #     "before_insert": "oerp_custom.overrides.service_naming.before_insert_material_request",
-#     #     # By Service: SER-MR series, Service Type mandatory, service items only.
-#     #     "validate": [
-#     #         "oerp_custom.overrides.vendor_contract.validate_items_for_service_type",
-#     #         "oerp_custom.overrides.vendor_contract.validate_hiring_fields",
-#     #         "oerp_custom.overrides.service_naming.validate_material_request",
-#     #     ],
-#     #     "on_submit": "oerp_custom.overrides.vendor_contract.create_blanket_order_on_submit",
-#     #     "before_cancel": "oerp_custom.overrides.vendor_contract.block_cancel_if_purchase_orders",
-#     #     "on_cancel": "oerp_custom.overrides.vendor_contract.cancel_linked_blanket_orders",
-#     # },
-#     "Material Request": {
-#         "before_insert": "oerp_custom.overrides.service_naming.before_insert_material_request",
-#         # By Service: SER-MR series, Service Type mandatory, service items only.
-#         "validate": [
-#             "oerp_custom.overrides.service_naming.validate_material_request",
-#             # One checkbox only; By Material / Hiring / Assets item rule.
-#             "oerp_custom.overrides.material_request_contract.validate_mr_contract_type",
-#         ],
-#     },
-#     "Stock Entry": {
-#         "on_submit": "oerp_custom.overrides.stock_entry.create_tool_registry_records"
-#     },
-#     "Item": {
-#         "validate": [
-#             "oerp_custom.overrides.item.sync_qty_level_to_reorder",
-#             # Sub Category must be a child of the item's own Item Group.
-#             "oerp_custom.overrides.item.validate_item_category",
-#         ]
-#     },
-#     "Purchase Receipt": {
-#         # Item-level only — see overrides/purchase_receipt.py for why this
-#         # doesn't touch the document's own Net Total/Grand Total.
-#         "validate": "oerp_custom.overrides.purchase_receipt.sync_net_amount_display",
-#     },
-#     "Supplier Quotation": {
-#         "validate": "oerp_custom.overrides.supplier_quotation.validate_no_duplicate_rfq_quotation",
-#     },
-#     "Sales Invoice": {
-#         # A named Sales Contract must belong to this invoice's own Customer.
-#         "validate": "oerp_custom.overrides.sales_contract.validate_contract_customer_match",
-#     },
-#     "Hiring Receipt": {
-#         "before_insert": "oerp_custom.overrides.workflow_approval_tracking.set_drafted_by",
-#         "validate": "oerp_custom.overrides.workflow_approval_tracking.track_workflow_approver",
-#     },
-#     "Equipment Timesheet": {
-#         "before_insert": "oerp_custom.overrides.workflow_approval_tracking.set_drafted_by",
-#         "validate": "oerp_custom.overrides.workflow_approval_tracking.track_workflow_approver",
-#     },
-#     # Blanket Order: made on the server (its overrides / js files are not in this repo yet)
-#     "Blanket Order": {
-#         "before_insert": "oerp_custom.overrides.blanket_order.before_insert_blanket_order",
-#         "validate": [
-#             "oerp_custom.overrides.vendor_contract.validate_blanket_order_link",
-#             "oerp_custom.overrides.blanket_order.validate_service_type_locked",
-#             "oerp_custom.overrides.blanket_order.validate_items_for_service_type",
-#         ],
-#     },
-#     "Vendor Contract": {
-#         "validate": [
-#             "oerp_custom.overrides.vendor_contract.validate_items_for_service_type",
-#             "oerp_custom.overrides.vendor_contract.validate_hiring_fields",
-#         ],
-#         "on_submit": "oerp_custom.overrides.vendor_contract.create_blanket_order_on_submit",
-#         "before_cancel": "oerp_custom.overrides.vendor_contract.block_cancel_if_purchase_orders",
-#         "on_cancel": "oerp_custom.overrides.vendor_contract.cancel_linked_blanket_orders",
-#     },
-# }
 
 # Data records this app depends on but that don't live in any doctype/*.json
 # file: the Workflow States (approval-stage names, not roles) and Workflows
@@ -169,6 +85,15 @@ doctype_js = {
 # an invented role. Wire up real roles once you have them.
 
 doc_events = {
+    # Month Closing: no submit / cancel in a closed month (Purchase Receipt by default)
+    "*": {
+        "before_submit": "oerp_custom.overrides.month_closing.check_month_closing",
+        "before_cancel": "oerp_custom.overrides.month_closing.check_month_closing",
+    },
+    # Yearly closing: the whole Fiscal Year, Closing Account Head = Retained Earnings
+    "Period Closing Voucher": {
+        "before_validate": "oerp_custom.overrides.month_closing.set_period_closing_defaults",
+    },
     "Purchase Order": {
         "before_insert": "oerp_custom.overrides.service_naming.before_insert_purchase_order",
         "validate": [
@@ -216,6 +141,7 @@ doc_events = {
 
     "Stock Entry": {
         "on_submit": "oerp_custom.overrides.stock_entry.create_tool_registry_records",
+        "validate": "oerp_custom.overrides.stock_entry.validate_client_po_cost_center",
     },
 
     "Item": {
@@ -263,6 +189,26 @@ doc_events = {
         ],
     },
 
+    "Sales Invoice": {
+        # A named Sales Contract must belong to this invoice's own Customer.
+        "validate": "oerp_custom.overrides.sales_contract.validate_contract_customer_match",
+    },
+
+    "Hiring Receipt": {
+        "before_insert": "oerp_custom.overrides.workflow_approval_tracking.set_drafted_by",
+        "validate": "oerp_custom.overrides.workflow_approval_tracking.track_workflow_approver",
+    },
+
+    "Asset Movement": {
+        # A chosen Asset must belong to this movement's own Hiring Contract.
+        "validate": "oerp_custom.overrides.asset_movement.validate_hired_asset_contract",
+    },
+
+    "Equipment Timesheet": {
+        "before_insert": "oerp_custom.overrides.workflow_approval_tracking.set_drafted_by",
+        "validate": "oerp_custom.overrides.workflow_approval_tracking.track_workflow_approver",
+    },
+
     "Blanket Order": {
         "before_insert": "oerp_custom.overrides.blanket_order.before_insert_blanket_order",
         "validate": [
@@ -304,6 +250,7 @@ doc_events = {
         ],
     },
 }
+
 fixtures = [
     {
         "dt": "Workflow State",

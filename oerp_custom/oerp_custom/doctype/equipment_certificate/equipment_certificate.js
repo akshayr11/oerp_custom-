@@ -6,6 +6,9 @@ frappe.ui.form.on("Equipment Certificate", {
 		frm.set_query("certificate_type", "certificates", () => {
 			return { filters: { current_status: "Active" } };
 		});
+		frm.set_query("equipment", () => ({
+			query: "oerp_custom.overrides.equipment_certificate.equipment_query",
+		}));
 	},
 
 	refresh(frm) {

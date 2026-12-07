@@ -55,6 +55,12 @@ frappe.query_reports["Revenue Expenses Report"] = {
 				filters: { company: frappe.query_report.get_filter_value("company") },
 			}),
 		},
+		{
+			fieldname: "monthly",
+			label: __("Monthly Breakup"),
+			fieldtype: "Check",
+			default: 0,
+		},
 	],
 	formatter: erpnext.financial_statements.formatter,
 	tree: true,
