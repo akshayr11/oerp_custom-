@@ -30,6 +30,37 @@ from frappe.utils import add_days, add_months, add_years, cint, getdate, today
 ADVANCE_WARNING_DAYS = 30
 
 
+# ---------------------------------------------------------------------------
+# Link field queries
+# ---------------------------------------------------------------------------
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def equipment_query(doctype, txt, searchfield, start, page_len, filters):
+	"""Only Items that are actually a real fleet unit -- either an owned
+	Asset, or hired under a Hiring Contract with a Vehicle Number -- not
+	just any stock/service Item.
+	"""
+	return frappe.db.sql(
+		"""
+		select name, item_name
+		from `tabItem`
+		where name like %(txt)s
+		and (
+			name in (select item_code from `tabAsset` where docstatus < 2)
+			or name in (
+				select equipment from `tabHiring Contract Item`
+				where ifnull(vehicle_number, '') != ''
+			)
+		)
+		order by name
+		limit %(start)s, %(page_len)s
+		""",
+		{"txt": f"%{txt}%", "start": cint(start), "page_len": cint(page_len)},
+	)
+
+
 def compute_expiry_date(certificate_type, issue_date):
 	if not (certificate_type and issue_date):
 		return None

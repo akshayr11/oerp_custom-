@@ -61,6 +61,7 @@ doctype_js = {
     "Period Closing Voucher": "public/js/period_closing_voucher.js",
     "Sales Invoice": "public/js/sales_invoice.js",
     "Stock Entry": "public/js/stock_entry.js",
+    "Asset Movement": "public/js/asset_movement.js",
 }
 
 doc_events = {
@@ -115,6 +116,10 @@ doc_events = {
     "Hiring Receipt": {
         "before_insert": "oerp_custom.overrides.workflow_approval_tracking.set_drafted_by",
         "validate": "oerp_custom.overrides.workflow_approval_tracking.track_workflow_approver",
+    },
+    "Asset Movement": {
+        # A chosen Asset must belong to this movement's own Hiring Contract.
+        "validate": "oerp_custom.overrides.asset_movement.validate_hired_asset_contract",
     },
     "Equipment Timesheet": {
         "before_insert": "oerp_custom.overrides.workflow_approval_tracking.set_drafted_by",
