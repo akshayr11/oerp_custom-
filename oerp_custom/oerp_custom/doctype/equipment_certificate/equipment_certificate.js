@@ -17,17 +17,46 @@ frappe.ui.form.on("Equipment Certificate", {
 				// the certificates that need it: Expiring Soon / Expired, else all
 				const rows = frm.doc.certificates || [];
 				const due = rows.filter((r) => r.status !== "Active");
-				frappe.new_doc("Equipment Certificate Renewal", { equipment: frm.doc.equipment }, (doc) => {
-					(due.length ? due : rows).forEach((r) => {
-						const row = frappe.model.add_child(doc, "Equipment Certificate Renewal Detail", "renewals");
-						row.equipment_certificate = frm.doc.name;
-						row.certificate_type = r.certificate_type;
-						row.previous_issue_date = r.issue_date;
-						row.previous_expiry_date = r.expiry_date;
-					});
-				});
+				frappe.new_doc(
+					"Equipment Certificate Renewal",
+					{ equipment: frm.doc.equipment, vehicle_number: frm.doc.vehicle_number },
+					(doc) => {
+						(due.length ? due : rows).forEach((r) => {
+							const row = frappe.model.add_child(doc, "Equipment Certificate Renewal Detail", "renewals");
+							row.equipment_certificate = frm.doc.name;
+							row.certificate_type = r.certificate_type;
+							row.previous_issue_date = r.issue_date;
+							row.previous_expiry_date = r.expiry_date;
+						});
+					}
+				);
 			}, __("Create"));
 		}
+	},
+
+	equipment(frm) {
+		if (!frm.doc.equipment) {
+			frm.set_value("vehicle_number", "");
+			return;
+		}
+		frappe.call({
+			method: "oerp_custom.overrides.equipment_certificate.get_vehicle_numbers",
+			args: { equipment: frm.doc.equipment },
+			callback(r) {
+				const regs = r.message || [];
+				frm.set_df_property("vehicle_number", "options", regs);
+				if (regs.length === 1) {
+					frm.set_value("vehicle_number", regs[0]);
+				} else {
+					frm.set_value("vehicle_number", "");
+					if (regs.length > 1) {
+						frappe.msgprint(
+							__("This equipment has more than one Registration No. Please pick the right one: {0}", [regs.join(", ")])
+						);
+					}
+				}
+			},
+		});
 	},
 });
 

@@ -31,11 +31,25 @@ class EquipmentCertificate(Document):
 		set_overall_status(self)
 
 	def validate_one_per_equipment(self):
-		other = frappe.db.get_value("Equipment Certificate", {"equipment": self.equipment, "name": ("!=", self.name)})
+		"""One certificate per physical unit: equipment (Item) plus Registration
+		No -- a hired Item can cover more than one truck, each with its own
+		Registration No and so its own certificate set.
+		"""
+		other = frappe.db.get_value(
+			"Equipment Certificate",
+			{
+				"equipment": self.equipment,
+				"vehicle_number": self.vehicle_number or "",
+				"name": ("!=", self.name),
+			},
+		)
 		if other:
+			label = self.equipment_name or self.equipment
+			if self.vehicle_number:
+				label = f"{label} ({self.vehicle_number})"
 			frappe.throw(
 				_("{0} already has Equipment Certificate {1}. Add the certificate as a row there.").format(
-					frappe.bold(self.equipment_name or self.equipment), frappe.get_desk_link("Equipment Certificate", other)
+					frappe.bold(label), frappe.get_desk_link("Equipment Certificate", other)
 				),
 				title=_("Equipment Certificate Exists"),
 			)

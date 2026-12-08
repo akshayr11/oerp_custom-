@@ -18,6 +18,25 @@ frappe.ui.form.on("Equipment Certificate Renewal", {
 		// another equipment: the rows picked for the old one no longer apply
 		frm.clear_table("renewals");
 		frm.refresh_field("renewals");
+		if (!frm.doc.equipment) {
+			frm.set_value("vehicle_number", "");
+		} else {
+			frappe.call({
+				method: "oerp_custom.overrides.equipment_certificate.get_vehicle_numbers",
+				args: { equipment: frm.doc.equipment },
+				callback(r) {
+					const regs = r.message || [];
+					frm.set_df_property("vehicle_number", "options", regs);
+					frm.set_value("vehicle_number", regs.length === 1 ? regs[0] : "");
+				},
+			});
+		}
+		load_certificates(frm);
+	},
+
+	vehicle_number(frm) {
+		frm.clear_table("renewals");
+		frm.refresh_field("renewals");
 		load_certificates(frm);
 	},
 });
@@ -43,7 +62,7 @@ function load_certificates(frm) {
 	frm._certificate = null;
 	frm._certificate_rows = [];
 	if (!frm.doc.equipment) return;
-	frappe.xcall(CERT_METHOD, { equipment: frm.doc.equipment }).then((r) => {
+	frappe.xcall(CERT_METHOD, { equipment: frm.doc.equipment, vehicle_number: frm.doc.vehicle_number }).then((r) => {
 		frm._certificate = r.certificate;
 		frm._certificate_rows = r.rows || [];
 		if (!r.certificate) {

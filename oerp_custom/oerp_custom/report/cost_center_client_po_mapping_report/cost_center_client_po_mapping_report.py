@@ -16,6 +16,11 @@ Every other voucher type leaves it blank, since none of them carry an
 equivalent reference. Narration and Item Narration both come from GL
 Entry's own `remarks` -- GL Entry has no separate item-level narration
 field of its own.
+
+The Cost Center and Account filters roll up their tree (lft/rgt range,
+same approach as oerp_custom.oerp_custom.report.costcenter_distribution_report):
+picking a parent/group node includes every descendant's GL lines too, not
+just lines posted directly against that exact node.
 """
 
 import frappe
@@ -58,12 +63,20 @@ def get_data(filters):
 	}
 
 	if filters.get("cost_center"):
-		conditions.append("gle.cost_center = %(cost_center)s")
-		values["cost_center"] = filters.cost_center
+		lft, rgt = frappe.db.get_value("Cost Center", filters.cost_center, ["lft", "rgt"])
+		conditions.append(
+			"gle.cost_center in (select name from `tabCost Center` where lft >= %(cc_lft)s and rgt <= %(cc_rgt)s)"
+		)
+		values["cc_lft"] = lft
+		values["cc_rgt"] = rgt
 
 	if filters.get("account"):
-		conditions.append("gle.account = %(account)s")
-		values["account"] = filters.account
+		lft, rgt = frappe.db.get_value("Account", filters.account, ["lft", "rgt"])
+		conditions.append(
+			"gle.account in (select name from `tabAccount` where lft >= %(acc_lft)s and rgt <= %(acc_rgt)s)"
+		)
+		values["acc_lft"] = lft
+		values["acc_rgt"] = rgt
 
 	condition_str = " AND ".join(conditions)
 
