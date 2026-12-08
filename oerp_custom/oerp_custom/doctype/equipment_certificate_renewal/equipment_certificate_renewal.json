@@ -10,6 +10,7 @@
   "amended_from",
   "equipment",
   "equipment_name",
+  "vehicle_number",
   "column_break_1",
   "renewed_by",
   "renewal_date",
@@ -51,6 +52,12 @@
    "fieldtype": "Data",
    "label": "Equipment Name",
    "read_only": 1
+  },
+  {
+   "fieldname": "vehicle_number",
+   "fieldtype": "Autocomplete",
+   "in_list_view": 1,
+   "label": "Registration No."
   },
   {
    "fieldname": "column_break_1",

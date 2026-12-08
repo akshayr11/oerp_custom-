@@ -40,25 +40,58 @@ ADVANCE_WARNING_DAYS = 30
 def equipment_query(doctype, txt, searchfield, start, page_len, filters):
 	"""Only Items that are actually a real fleet unit -- either an owned
 	Asset, or hired under a Hiring Contract with a Vehicle Number -- not
-	just any stock/service Item.
+	just any stock/service Item. The 3rd column (shown as the dropdown's
+	description line) previews the Registration No(s) this equipment is
+	known under, since a hired Item can cover more than one truck.
 	"""
 	return frappe.db.sql(
 		"""
-		select name, item_name
-		from `tabItem`
-		where name like %(txt)s
+		select i.name, i.item_name,
+			(
+				select group_concat(distinct hci.vehicle_number separator ', ')
+				from `tabHiring Contract Item` hci
+				where hci.equipment = i.name and ifnull(hci.vehicle_number, '') != ''
+			)
+		from `tabItem` i
+		where i.name like %(txt)s
 		and (
-			name in (select item_code from `tabAsset` where docstatus < 2)
-			or name in (
+			i.name in (select item_code from `tabAsset` where docstatus < 2)
+			or i.name in (
 				select equipment from `tabHiring Contract Item`
 				where ifnull(vehicle_number, '') != ''
 			)
 		)
-		order by name
+		order by i.name
 		limit %(start)s, %(page_len)s
 		""",
 		{"txt": f"%{txt}%", "start": cint(start), "page_len": cint(page_len)},
 	)
+
+
+@frappe.whitelist()
+def get_vehicle_numbers(equipment):
+	"""Distinct Registration No(s) this equipment is known under -- a hired
+	Item can cover more than one physical unit (truck), each hired under its
+	own Hiring Contract Item row with its own Registration No; an owned
+	Asset normally has just the one (custom_vehicle_number).
+	"""
+	if not equipment:
+		return []
+
+	hired = frappe.get_all(
+		"Hiring Contract Item",
+		filters={"equipment": equipment, "vehicle_number": ("!=", "")},
+		pluck="vehicle_number",
+	)
+	if hired:
+		return sorted(set(hired))
+
+	owned = frappe.get_all(
+		"Asset",
+		filters={"item_code": equipment, "docstatus": ("<", 2), "custom_vehicle_number": ("!=", "")},
+		pluck="custom_vehicle_number",
+	)
+	return sorted(set(owned))
 
 
 def compute_expiry_date(certificate_type, issue_date):
@@ -112,10 +145,14 @@ def set_overall_status(doc):
 
 
 @frappe.whitelist()
-def get_certificates(equipment):
-	"""The equipment's certificate rows (Renewal form): {certificate, rows: [...]}."""
+def get_certificates(equipment, vehicle_number=None):
+	"""The equipment's certificate rows (Renewal form): {certificate, rows: [...]}.
+	vehicle_number disambiguates when the same hired Item covers more than
+	one truck (each truck has its own Equipment Certificate)."""
 	frappe.has_permission("Equipment Certificate", "read", throw=True)
-	name = frappe.db.get_value("Equipment Certificate", {"equipment": equipment})
+	name = frappe.db.get_value(
+		"Equipment Certificate", {"equipment": equipment, "vehicle_number": vehicle_number or ""}
+	)
 	if not name:
 		return {"certificate": None, "rows": []}
 	rows = frappe.get_all(
