@@ -1,6 +1,7 @@
-"""Month Closing: once a month is closed (a submitted Month Closing), the document types in its
-table (Purchase Receipt / GRV by default) dated in that month cannot be submitted or cancelled,
-except by the Exempted Role.
+"""Month Closing: a plain (non-submittable) record, enabled/disabled exactly like Accounting
+Period. Once it's enabled, the document types checked "Closed" in its table (every type is
+listed, pre-checked, as soon as the record is created) dated in that month cannot be submitted
+or cancelled, except by the Exempted Role.
 
 Period Closing Voucher: Closing Type "Yearly" takes the whole Fiscal Year (From / To read-only)
 and the Closing Account Head defaults to the company's Retained Earnings account.
@@ -28,19 +29,20 @@ def get_month_dates(month, year):
 # ---------------------------------------------------------------- blocking
 
 def get_closed_doctypes():
-	"""Document types in any submitted Month Closing (cached; cleared on submit / cancel)."""
+	"""Document types closed in any enabled Month Closing (cached; cleared on save / delete)."""
 
 	def generator():
-		return list(
-			{
-				d.document_type
-				for d in frappe.get_all(
-					"Month Closing Document",
-					filters={"parenttype": "Month Closing", "docstatus": 1},
-					fields=["document_type"],
-				)
-			}
-		)
+		mc = frappe.qb.DocType("Month Closing")
+		mcd = frappe.qb.DocType("Month Closing Document")
+		rows = (
+			frappe.qb.from_(mc)
+			.join(mcd)
+			.on(mcd.parent == mc.name)
+			.select(mcd.document_type)
+			.where((mc.disabled == 0) & (mcd.closed == 1))
+			.distinct()
+		).run(as_dict=True)
+		return [r.document_type for r in rows]
 
 	return frappe.cache.get_value(CACHE_KEY, generator)
 
@@ -54,7 +56,7 @@ def clear_cache():
 
 def check_month_closing(doc, method=None):
 	"""doc_events "*" before_submit / before_cancel."""
-	if doc.doctype == "Month Closing" or doc.doctype not in (get_closed_doctypes() or []):
+	if doc.doctype not in (get_closed_doctypes() or []):
 		return
 
 	posting_date = next((doc.get(f) for f in DATE_FIELDS if doc.get(f)), None)
@@ -69,7 +71,8 @@ def check_month_closing(doc, method=None):
 		.on(mcd.parent == mc.name)
 		.select(mc.name, mc.month, mc.year, mc.exempted_role)
 		.where(
-			(mc.docstatus == 1)
+			(mc.disabled == 0)
+			& (mcd.closed == 1)
 			& (mcd.document_type == doc.doctype)
 			& (mc.from_date <= getdate(posting_date))
 			& (mc.to_date >= getdate(posting_date))

@@ -1,33 +1,23 @@
 {
  "actions": [],
- "autoname": "naming_series:",
+ "autoname": "format:MCL-{company}-{month}-{year}",
  "creation": "2026-11-30 00:00:00",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "naming_series",
   "company",
   "month",
   "year",
   "column_break_1",
   "from_date",
   "to_date",
+  "disabled",
   "exempted_role",
   "section_break_1",
   "closed_documents",
-  "remarks",
-  "amended_from"
+  "remarks"
  ],
  "fields": [
-  {
-   "default": "ACC-MCL-.YYYY.-",
-   "fieldname": "naming_series",
-   "fieldtype": "Select",
-   "hidden": 1,
-   "label": "Naming Series",
-   "options": "ACC-MCL-.YYYY.-",
-   "reqd": 1
-  },
   {
    "fieldname": "company",
    "fieldtype": "Link",
@@ -74,6 +64,15 @@
    "read_only": 1
   },
   {
+   "default": "0",
+   "description": "Locked (unchecked) blocks the Closed Documents below. Only System Manager / Accounts Manager can unlock a month that's already closed.",
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Disabled",
+   "permlevel": 1
+  },
+  {
    "description": "Users with this role can still submit / cancel in the closed month",
    "fieldname": "exempted_role",
    "fieldtype": "Link",
@@ -95,54 +94,66 @@
    "fieldname": "remarks",
    "fieldtype": "Small Text",
    "label": "Remarks"
-  },
-  {
-   "fieldname": "amended_from",
-   "fieldtype": "Link",
-   "label": "Amended From",
-   "no_copy": 1,
-   "options": "Month Closing",
-   "print_hide": 1,
-   "read_only": 1
   }
  ],
- "is_submittable": 1,
  "links": [],
- "modified": "2026-11-30 00:00:00",
+ "modified": "2026-12-08 00:00:00",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Month Closing",
  "owner": "Administrator",
  "permissions": [
   {
-   "cancel": 1,
    "create": 1,
    "delete": 1,
    "email": 1,
+   "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,
    "role": "System Manager",
    "share": 1,
-   "submit": 1,
    "write": 1
   },
   {
-   "cancel": 1,
    "create": 1,
    "delete": 1,
    "email": 1,
+   "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,
    "role": "Accounts Manager",
    "share": 1,
-   "submit": 1,
    "write": 1
   },
   {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
    "read": 1,
    "report": 1,
+   "role": "Accounts User",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Accounts Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
    "role": "Accounts User"
   }
  ],

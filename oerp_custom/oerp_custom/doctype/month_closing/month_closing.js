@@ -7,14 +7,13 @@ const MONTHS = [
 ];
 
 frappe.ui.form.on("Month Closing", {
-	setup(frm) {
-		frm.set_query("document_type", "closed_documents", () => ({
-			filters: { is_submittable: 1, istable: 0 },
-		}));
-	},
-
 	onload(frm) {
+		frm.set_query("document_type", "closed_documents", () => ({
+			query: "erpnext.controllers.queries.get_doctypes_for_closing",
+		}));
+
 		if (!frm.is_new()) return;
+
 		if (!frm.doc.company) frm.set_value("company", frappe.defaults.get_user_default("Company"));
 		if (!frm.doc.month || !frm.doc.year) {
 			// default: the previous month
@@ -23,9 +22,23 @@ frappe.ui.form.on("Month Closing", {
 			frm.set_value("month", MONTHS[date.getMonth()]);
 			frm.set_value("year", date.getFullYear());
 		}
+
 		if (!(frm.doc.closed_documents || []).length) {
-			frm.add_child("closed_documents", { document_type: "Purchase Receipt" });
-			frm.refresh_field("closed_documents");
+			frappe.call({
+				method: "get_doctypes_for_closing",
+				doc: frm.doc,
+				callback(r) {
+					if (r.message) {
+						frm.clear_table("closed_documents");
+						r.message.forEach((row) => {
+							const c = frm.add_child("closed_documents");
+							c.document_type = row.document_type;
+							c.closed = row.closed;
+						});
+						frm.refresh_field("closed_documents");
+					}
+				},
+			});
 		}
 	},
 
