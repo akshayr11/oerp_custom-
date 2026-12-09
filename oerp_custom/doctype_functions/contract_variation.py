@@ -607,3 +607,42 @@ def validate_variation_cancellation(doc,method=None):
 def protect_submitted_variation(doc,method=None):
     if doc.get('custom_is_contract_variation'):
         frappe.throw(_('An applied Variation MR cannot be edited. Create another variation.'))
+
+
+def validate_contract_variation_allowed(doc, method=None):
+    if not doc.custom_is_contract_variation:
+        return
+
+    contract_fields = (
+        "custom_original_vendor_contract",
+        "custom_previous_vendor_contract",
+    )
+
+    checked_contracts = set()
+
+    for fieldname in contract_fields:
+        contract = doc.get(fieldname)
+
+        if not contract or contract in checked_contracts:
+            continue
+
+        checked_contracts.add(contract)
+
+        variation_allowed = frappe.db.get_value(
+            "Vendor Contract",
+            contract,
+            "custom_variation_allowed"
+        )
+
+        if not variation_allowed:
+            frappe.throw(
+                _(
+                    "Variations are not permitted against "
+                    "Vendor Contract {0}."
+                ).format(contract)
+            )
+
+    if not checked_contracts:
+        frappe.throw(
+            _("Vendor Contract is mandatory for a contract variation.")
+        )

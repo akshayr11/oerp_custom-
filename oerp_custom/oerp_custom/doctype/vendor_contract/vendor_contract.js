@@ -586,3 +586,60 @@ frappe.ui.form.on("Vendor Contract", {
     }
 
 });
+
+
+frappe.ui.form.on("Vendor Contract", {
+    vat_applicable(frm) {
+        return set_contract_items_vat(frm);
+    },
+
+    company(frm) {
+        return set_contract_items_vat(frm);
+    }
+});
+
+frappe.ui.form.on("Vendor Contract Items Table", {
+    vendor_contract_items_table_add(frm, cdt, cdn) {
+        return set_contract_items_vat(frm);
+    },
+
+    item(frm, cdt, cdn) {
+        return set_contract_items_vat(frm);
+    }
+});
+
+async function set_contract_items_vat(frm) {
+    const company = frm.doc.company;
+    const vat_applicable = cint(frm.doc.vat_applicable);
+
+    let tax_template = "";
+
+    if (vat_applicable && company) {
+        const response = await frappe.call({
+            method: "oerp_custom.doctype_functions.vendor_contract.get_company_vat_template",
+            args: {
+                company: company
+            }
+        });
+
+        tax_template = response.message || "";
+    }
+
+    if (
+        frm.doc.company !== company ||
+        cint(frm.doc.vat_applicable) !== vat_applicable
+    ) {
+        return;
+    }
+
+    for (const row of frm.doc.vendor_contract_items_table || []) {
+        await frappe.model.set_value(
+            row.doctype,
+            row.name,
+            "item_tax_template",
+            tax_template
+        );
+    }
+
+    frm.refresh_field("vendor_contract_items_table");
+}

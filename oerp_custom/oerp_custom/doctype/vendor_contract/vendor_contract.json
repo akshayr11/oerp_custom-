@@ -14,8 +14,8 @@
   "vendor",
   "vendor_name",
   "payment_term",
-  "type_of_service",
   "service_type",
+  "type_of_service",
   "material_request",
   "column_break_t51k",
   "contract_no",
@@ -23,9 +23,13 @@
   "contract_start_date",
   "contract_end_date",
   "contract_value",
+  "custom_variation_allowed",
+  "vat_applicable",
   "column_break_kmkz",
   "cost_center",
   "total_operational_hours",
+  "ot_rate",
+  "deduction_rate",
   "items_section",
   "vendor_contract_items_table",
   "section_break_cqlh",
@@ -58,10 +62,11 @@
   {
    "fieldname": "company",
    "fieldtype": "Link",
+   "in_list_view": 1,
    "label": "Company",
    "options": "Company",
-   "reqd": 1,
-   "remember_last_selected_value": 1
+   "remember_last_selected_value": 1,
+   "reqd": 1
   },
   {
    "fieldname": "vendor",
@@ -82,9 +87,13 @@
    "options": "Payment Term"
   },
   {
+   "depends_on": "eval:doc.service_type == \"Service\"",
+   "fetch_from": "material_request.custom_service_type",
+   "fetch_if_empty": 1,
    "fieldname": "type_of_service",
    "fieldtype": "Data",
-   "label": "Type of Service"
+   "label": "Type of Service",
+   "read_only": 1
   },
   {
    "fieldname": "service_type",
@@ -96,8 +105,8 @@
    "fieldname": "material_request",
    "fieldtype": "Link",
    "label": "Material Request",
-   "options": "Material Request",
    "no_copy": 1,
+   "options": "Material Request",
    "search_index": 1
   },
   {
@@ -176,6 +185,29 @@
    "fieldname": "remarks",
    "fieldtype": "Small Text",
    "label": "Remarks"
+  },
+  {
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "custom_variation_allowed",
+   "fieldtype": "Check",
+   "label": "Variation Allowed?"
+  },
+  {
+   "default": "0",
+   "fieldname": "vat_applicable",
+   "fieldtype": "Check",
+   "label": "VAT Applicable?"
+  },
+  {
+   "fieldname": "ot_rate",
+   "fieldtype": "Currency",
+   "label": "OT Rate"
+  },
+  {
+   "fieldname": "deduction_rate",
+   "fieldtype": "Currency",
+   "label": "Deduction Rate"
   }
  ],
  "grid_page_length": 50,
@@ -188,7 +220,7 @@
    "link_fieldname": "custom_vendor_contract"
   }
  ],
- "modified": "2026-12-04 10:00:00.000000",
+ "modified": "2026-12-08 13:47:24.764912",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Vendor Contract",

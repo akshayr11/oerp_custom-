@@ -124,6 +124,7 @@ doc_events = {
             "oerp_custom.overrides.service_naming.validate_material_request",
             "oerp_custom.overrides.material_request_contract.validate_mr_contract_type",
             "oerp_custom.doctype_functions.contract_variation.validate_variation_draft",
+            "oerp_custom.doctype_functions.contract_variation.validate_contract_variation_allowed",
         ],
         "before_submit": [
             "oerp_custom.doctype_functions.contract_variation.before_submit_variation",
@@ -233,6 +234,7 @@ doc_events = {
             "oerp_custom.overrides.vendor_contract.validate_items_for_service_type",
             "oerp_custom.overrides.vendor_contract.validate_hiring_fields",
             "oerp_custom.doctype_functions.contract_variation_integration.before_contract_save",
+            "oerp_custom.doctype_functions.vendor_contract.set_contract_items_vat",
         ],
         "before_submit": [
             "oerp_custom.doctype_functions.contract_variation_integration.before_contract_save",

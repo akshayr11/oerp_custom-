@@ -268,3 +268,79 @@ function hide_get_items_from_for_non_system_managers(frm) {
 		group.hide();
 	}
 }
+
+
+
+frappe.ui.form.on("Material Request", {
+    refresh(frm) {
+        set_material_request_item_query(frm);
+    },
+
+    custom_by_material_(frm) {
+        set_material_request_item_query(frm);
+    },
+
+    custom_by_service_(frm) {
+        set_material_request_item_query(frm);
+    },
+
+    custom_by_hiring_(frm) {
+        set_material_request_item_query(frm);
+    },
+
+    custom_by_assets_(frm) {
+        set_material_request_item_query(frm);
+    }
+});
+
+function set_material_request_item_query(frm) {
+    frm.set_query("item_code", "items", function () {
+        let filters = {
+            disabled: 0,
+            has_variants: 0
+        };
+
+        if (frm.doc.material_request_type === "Purchase") {
+            filters.is_purchase_item = 1;
+        }
+
+        if (frm.doc.custom_by_material_) {
+            filters.is_stock_item = 1;
+        } else if (frm.doc.custom_by_service_) {
+            filters.is_stock_item = 0;
+        } else if (frm.doc.custom_by_hiring_) {
+            filters.item_group = "Vehicle/Equipment Hiring";
+        } else if (frm.doc.custom_by_assets_) {
+            filters.is_fixed_asset = 1;
+        }
+
+        return {
+            query: "erpnext.controllers.queries.item_query",
+            filters: filters
+        };
+    });
+}
+
+frappe.ui.form.on("Material Request", {
+    custom_department(frm) {
+        (frm.doc.items || []).forEach(row => {
+            frappe.model.set_value(
+                row.doctype,
+                row.name,
+                "required_for",
+                frm.doc.custom_department || ""
+            );
+        });
+    }
+});
+
+frappe.ui.form.on("Material Request Item", {
+    items_add(frm, cdt, cdn) {
+        frappe.model.set_value(
+            cdt,
+            cdn,
+            "required_for",
+            frm.doc.custom_department || ""
+        );
+    }
+});
