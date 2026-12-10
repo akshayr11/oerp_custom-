@@ -117,11 +117,18 @@ def _reject_orphans(doc, rows):
 
 
 def _contracts_by_item(contracts):
-	"""{item_code: [contract, ...]} across the supplier's live contracts."""
+	"""{item_code: [contract, ...]} across the supplier's live contracts.
+
+	distinct=True: a Hiring contract can have the same item on more than one row
+	(one per vehicle/Reg. No.) -- without it, that contract would appear several
+	times for the same item, making _apply_contracts' "exactly one eligible
+	contract" auto-fill never fire even though there's really just one contract.
+	"""
 	rows = frappe.get_all(
 		"Vendor Contract Items Table",
 		filters={"parent": ("in", contracts), "parenttype": "Vendor Contract"},
 		fields=["parent", "item"],
+		distinct=True,
 	)
 
 	mapping = {}

@@ -351,6 +351,92 @@ def cancel_linked_blanket_orders(doc, method=None):
 		bo.cancel()
 
 
+@frappe.whitelist()
+def make_reg_no_fields():
+	"""bench execute oerp_custom.overrides.vendor_contract.make_reg_no_fields
+
+	One-off: this whole Vendor Contract -> Blanket Order -> PO feature (merged in from
+	the server's own WIP branch) references several custom fields on Blanket Order /
+	Blanket Order Item / Purchase Order Item that were never actually created anywhere
+	in code (only referenced from public/js/blanket_order.js, overrides/blanket_order.py,
+	overrides/vendor_contract.py) -- every one of them was a no-op field assignment, and
+	submitting a Vendor Contract (on_submit -> create_blanket_order_on_submit) crashed
+	outright with "Unknown column" once Blanket Order already had rows to insert.
+
+	Creates all of them in one pass:
+	  - Blanket Order: custom_vendor_contract (Link), custom_service_type (Select,
+	    same options as Vendor Contract.service_type), custom_total_operational_hours
+	    (Float) -- see overrides/blanket_order.py's own module docstring.
+	  - Blanket Order Item: custom_reg_no (Data), custom_item_tax_template (Link),
+	    custom_ordered_value (Currency) -- see overrides/purchase_order.py's module
+	    docstring ("the value twin of ERPNext's ordered_qty").
+	  - Purchase Order Item: custom_reg_no (Data) -- new, not part of the merged-in
+	    WIP; added so core's Blanket Order -> PO mapper (same-fieldname copy, same
+	    mechanism as custom_vendor_contract) carries the reg. no. through to the PO
+	    row automatically. See oerp_custom.overrides.hiring_vehicle.get_po_contract_units.
+	"""
+	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+	create_custom_fields(
+		{
+			"Blanket Order": [
+				{
+					"fieldname": BO_VENDOR_CONTRACT_FIELD,
+					"fieldtype": "Link",
+					"label": "Vendor Contract",
+					"options": "Vendor Contract",
+					"insert_after": "supplier",
+				},
+				{
+					"fieldname": BO_SERVICE_TYPE_FIELD,
+					"fieldtype": "Select",
+					"label": "Service Type",
+					"options": "\nMaterial\nService\nHiring\nAssets",
+					"insert_after": BO_VENDOR_CONTRACT_FIELD,
+				},
+				{
+					"fieldname": BO_HOURS_FIELD,
+					"fieldtype": "Float",
+					"label": "Total Operational Hours",
+					"insert_after": BO_SERVICE_TYPE_FIELD,
+				},
+			],
+			"Blanket Order Item": [
+				{
+					"fieldname": BO_ITEM_REG_NO_FIELD,
+					"fieldtype": "Data",
+					"label": "Vehicle Reg. No.",
+					"insert_after": "item_code",
+				},
+				{
+					"fieldname": "custom_item_tax_template",
+					"fieldtype": "Link",
+					"label": "Item Tax Template",
+					"options": "Item Tax Template",
+					"insert_after": BO_ITEM_REG_NO_FIELD,
+				},
+				{
+					"fieldname": "custom_ordered_value",
+					"fieldtype": "Currency",
+					"label": "Ordered Value",
+					"read_only": 1,
+					"insert_after": "custom_item_tax_template",
+				},
+			],
+			"Purchase Order Item": [
+				{
+					"fieldname": BO_ITEM_REG_NO_FIELD,
+					"fieldtype": "Data",
+					"label": "Vehicle Reg. No.",
+					"insert_after": "item_code",
+				}
+			],
+		},
+		update=True,
+	)
+	print("Blanket Order / Blanket Order Item / Purchase Order Item custom fields: done")
+
+
 def set_contract_value(doc, method=None):
 	"""Vendor Contract validate: Contract Value = sum(qty * rate) of the item rows."""
 	total = sum(

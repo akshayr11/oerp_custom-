@@ -38,7 +38,10 @@ def get_contract_units(hiring_contract):
 
 
 def _vehicle_from_description(description, equipment_name):
-	"""Reverse of unit_label: "{equipment_name} ({reg_no})" -> reg_no, or None."""
+	"""Reverse of unit_label: "{equipment_name} ({reg_no})" -> reg_no, or None. Only ever
+	produced by the old Hiring Contract -> PO path (oerp_custom.overrides.hiring_contract); the
+	newer Vendor Contract -> Blanket Order -> PO path carries the reg. no. via PO Item's own
+	custom_reg_no field instead (see below) -- this is a fallback for POs that don't have it."""
 	description = (description or "").strip()
 	prefix = f"{equipment_name or ''} ("
 	if description.startswith(prefix) and description.endswith(")"):
@@ -52,11 +55,16 @@ def get_po_contract_units(purchase_order):
 	oerp_custom.overrides.purchase_order.validate_contract_scope on every PO save) instead of a
 	single Hiring Contract -- a PO's rows can in principle name different Vendor Contracts, so
 	this resolves one unit per row, not per contract.
+
+	The reg. no. for a row comes from its own custom_reg_no (set automatically by core's mapper
+	when the PO is made from a Blanket Order, which itself got it from the Vendor Contract's own
+	reg_no via oerp_custom.overrides.vendor_contract.make_blanket_order), falling back to
+	Description-parsing for POs made the older way (no Blanket Order involved).
 	"""
 	rows = frappe.get_all(
 		"Purchase Order Item",
 		filters={"parent": purchase_order},
-		fields=["item_code", "item_name", "description", "custom_vendor_contract"],
+		fields=["item_code", "item_name", "description", "custom_vendor_contract", "custom_reg_no"],
 	)
 
 	units = []
@@ -65,25 +73,30 @@ def get_po_contract_units(purchase_order):
 		if not row.custom_vendor_contract:
 			continue
 		if row.custom_vendor_contract not in contract_items_cache:
-			contract_items_cache[row.custom_vendor_contract] = frappe.get_all(
-				"Vendor Contract Items Table",
-				filters={"parent": row.custom_vendor_contract, "parenttype": "Vendor Contract"},
-				fields=["item", "rate", "uom", "frequency", "vehicle_number"],
-			)
+			contract_items_cache[row.custom_vendor_contract] = [
+				frappe._dict({**c, "equipment": c.item, "vehicle_number": c.pop("reg_no")})
+				for c in frappe.get_all(
+					"Vendor Contract Items Table",
+					filters={"parent": row.custom_vendor_contract, "parenttype": "Vendor Contract"},
+					fields=["item", "rate", "uom", "frequency", "reg_no"],
+				)
+			]
 		candidates = [c for c in contract_items_cache[row.custom_vendor_contract] if c.item == row.item_code]
 
-		vehicle_number = _vehicle_from_description(row.description, row.item_name)
+		vehicle_number = row.custom_reg_no or _vehicle_from_description(row.description, row.item_name)
 		unit = find_unit(candidates, row.item_code, vehicle_number, throw=False)
 		if not unit and len(candidates) == 1:
 			unit = candidates[0]
 		if unit:
 			units.append(
-				{
-					**unit,
-					"equipment": row.item_code,
-					"equipment_name": row.item_name,
-					"vendor_contract": row.custom_vendor_contract,
-				}
+				frappe._dict(
+					{
+						**unit,
+						"equipment": row.item_code,
+						"equipment_name": row.item_name,
+						"vendor_contract": row.custom_vendor_contract,
+					}
+				)
 			)
 	return units
 

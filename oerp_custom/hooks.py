@@ -345,7 +345,10 @@ override_whitelisted_methods = {
         "oerp_custom.overrides.get_item_details_patch.get_item_details",
 }
 
-extend_doctype_class = {'Purchase Order': ['oerp_custom.doctype_functions.contract_variation_integration.PurchaseOrderVariationMixin']}
+extend_doctype_class = {
+    'Purchase Order': ['oerp_custom.doctype_functions.contract_variation_integration.PurchaseOrderVariationMixin'],
+    'Blanket Order': ['oerp_custom.overrides.blanket_order.BlanketOrderHiringMixin'],
+}
 
 scheduler_events = {
     "daily": [

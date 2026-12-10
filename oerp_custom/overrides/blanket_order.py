@@ -75,6 +75,24 @@ def items_not_allowed(service_type, item_codes):
 	return bad
 
 
+class BlanketOrderHiringMixin:
+	"""Registered in hooks.py via extend_doctype_class for Blanket Order.
+
+	Core's own validate_duplicate_items (erpnext.manufacturing.doctype.blanket_order
+	.blanket_order.BlanketOrder) rejects any item code appearing on more than one
+	row. Correct for Material/Service/Assets, but wrong for Hiring: the same
+	equipment can be hired as several different vehicles (Reg. No.) on one
+	contract, each its own row -- see oerp_custom.overrides.hiring_vehicle's own
+	module docstring. Skipped only when Service Type is Hiring; every other
+	service type keeps core's own duplicate-item check unchanged.
+	"""
+
+	def validate_duplicate_items(self):
+		if self.get(SERVICE_TYPE_FIELD) == "Hiring":
+			return
+		super().validate_duplicate_items()
+
+
 def validate_items_for_service_type(doc, method=None):
 	"""Same rule as the item dropdown; covers API, import and changed Service Type."""
 	rows = doc.get("items") or []
