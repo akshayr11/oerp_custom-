@@ -3,9 +3,12 @@
 
 frappe.ui.form.on("Hiring Receipt", {
 	setup(frm) {
-		// Only a live (submitted, not cancelled) contract has timesheets
+		// Only a live (submitted, not cancelled) contract/PO has timesheets
 		// worth pulling in.
 		frm.set_query("hiring_contract", () => {
+			return { filters: { docstatus: 1 } };
+		});
+		frm.set_query("purchase_order", () => {
 			return { filters: { docstatus: 1 } };
 		});
 
@@ -14,6 +17,7 @@ frappe.ui.form.on("Hiring Receipt", {
 				query: "oerp_custom.overrides.hiring_receipt.timesheet_query",
 				filters: {
 					hiring_contract: frm.doc.hiring_contract,
+					purchase_order: frm.doc.purchase_order,
 					service_month: frm.doc.service_month,
 					service_year: frm.doc.service_year,
 				},
@@ -30,7 +34,7 @@ frappe.ui.form.on("Hiring Receipt", {
 	},
 
 	refresh(frm) {
-		if (frm.doc.hiring_contract && frm.doc.service_month && frm.doc.service_year) {
+		if ((frm.doc.hiring_contract || frm.doc.purchase_order) && frm.doc.service_month && frm.doc.service_year) {
 			frm.add_custom_button(__("Timesheets"), () => get_timesheets(frm), __("Get Items From"));
 		}
 	},
@@ -41,6 +45,7 @@ function get_timesheets(frm) {
 		method: "oerp_custom.overrides.hiring_receipt.get_timesheets_for_period",
 		args: {
 			hiring_contract: frm.doc.hiring_contract,
+			purchase_order: frm.doc.purchase_order,
 			service_month: frm.doc.service_month,
 			service_year: frm.doc.service_year,
 		},
@@ -105,7 +110,7 @@ frappe.ui.form.on("Hiring Receipt Timesheet", {
 // The row of a timesheet unit: equipment + Vehicle Reg. No.
 function fetch_row_details(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
-		if (!row.timesheet || !row.equipment || !frm.doc.hiring_contract) {
+		if (!row.timesheet || !row.equipment || !(frm.doc.hiring_contract || frm.doc.purchase_order)) {
 			return;
 		}
 
@@ -113,6 +118,7 @@ function fetch_row_details(frm, cdt, cdn) {
 			method: "oerp_custom.overrides.hiring_receipt.get_row_details",
 			args: {
 				hiring_contract: frm.doc.hiring_contract,
+				purchase_order: frm.doc.purchase_order,
 				timesheet: row.timesheet,
 				equipment: row.equipment,
 				vehicle_number: row.vehicle_number || null,

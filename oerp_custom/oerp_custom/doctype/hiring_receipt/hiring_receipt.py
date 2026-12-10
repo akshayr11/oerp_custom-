@@ -9,6 +9,9 @@ from frappe.utils import flt
 
 class HiringReceipt(Document):
 	def validate(self):
+		from oerp_custom.overrides.hiring_vehicle import validate_single_source
+
+		validate_single_source(self)
 		self.validate_units()
 		self.calculate_row_amounts()
 		self.calculate_totals()

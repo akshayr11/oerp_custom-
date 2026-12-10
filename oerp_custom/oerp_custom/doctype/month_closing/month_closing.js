@@ -9,7 +9,7 @@ const MONTHS = [
 frappe.ui.form.on("Month Closing", {
 	onload(frm) {
 		frm.set_query("document_type", "closed_documents", () => ({
-			query: "erpnext.controllers.queries.get_doctypes_for_closing",
+			query: "oerp_custom.overrides.month_closing.document_type_query",
 		}));
 
 		if (!frm.is_new()) return;

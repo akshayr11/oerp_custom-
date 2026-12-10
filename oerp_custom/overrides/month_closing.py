@@ -17,6 +17,29 @@ MONTHS = list(calendar.month_name)[1:]
 CACHE_KEY = "oerp_custom:month_closing_doctypes"
 DATE_FIELDS = ("posting_date", "transaction_date")
 
+# Default/allowed Closed Documents list for Month Closing (confirmed with the user; not the
+# generic core period_closing_doctypes hook list).
+CLOSABLE_DOCTYPES = [
+	"Purchase Receipt",
+	"Landed Cost Voucher",
+	"Stock Entry",
+	"Purchase Invoice",
+	"Delivery Note",
+	"Sales Invoice",
+	"Journal Entry",
+	"Payment Entry",
+	"Payroll Entry",
+	"Stock Reconciliation",
+	"Payment Reconciliation",
+	"Bank Clearance",
+	"Asset",
+]
+
+
+@frappe.whitelist()
+def document_type_query(doctype, txt, searchfield, start, page_len, filters):
+	return [[d] for d in CLOSABLE_DOCTYPES if txt.lower() in d.lower()]
+
 
 def get_month_dates(month, year):
 	if month not in MONTHS or not year:

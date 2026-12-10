@@ -12,6 +12,7 @@
   "amended_from",
   "hiring_contract",
   "fleet_hiring_request",
+  "purchase_order",
   "column_break_1",
   "month",
   "section_break_period",
@@ -55,8 +56,7 @@
    "fieldname": "hiring_contract",
    "fieldtype": "Link",
    "label": "Contract",
-   "options": "Hiring Contract",
-   "reqd": 1
+   "options": "Hiring Contract"
   },
   {
    "fetch_from": "hiring_contract.fleet_hiring_request",
@@ -65,6 +65,12 @@
    "label": "Request",
    "options": "Fleet Hiring Request",
    "read_only": 1
+  },
+  {
+   "fieldname": "purchase_order",
+   "fieldtype": "Link",
+   "label": "Purchase Order",
+   "options": "Purchase Order"
   },
   {
    "fieldname": "column_break_1",

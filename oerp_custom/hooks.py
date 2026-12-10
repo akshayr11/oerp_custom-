@@ -111,7 +111,10 @@ doc_events = {
     },
     "Sales Invoice": {
         # A named Sales Contract must belong to this invoice's own Customer.
-        "validate": "oerp_custom.overrides.sales_contract.validate_contract_customer_match",
+        "validate": [
+            "oerp_custom.overrides.sales_contract.validate_contract_customer_match",
+            "oerp_custom.overrides.sales_contract.validate_invoice_against_contract",
+        ],
     },
     "Hiring Receipt": {
         "before_insert": "oerp_custom.overrides.workflow_approval_tracking.set_drafted_by",

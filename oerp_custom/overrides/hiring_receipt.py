@@ -80,7 +80,13 @@ from frappe import _
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import flt, getdate
 
-from oerp_custom.overrides.hiring_vehicle import find_timesheet_unit, find_unit, get_contract_units, unit_label
+from oerp_custom.overrides.hiring_vehicle import (
+	find_timesheet_unit,
+	find_unit,
+	get_contract_units,
+	get_po_contract_units,
+	unit_label,
+)
 
 DAY_FIELDS = [f"day_{d}" for d in range(1, 32)]
 MONTH_NUM = {
@@ -102,17 +108,21 @@ def timesheet_query(doctype, txt, searchfield, start, page_len, filters):
 	"""
 	filters = frappe.parse_json(filters) if isinstance(filters, str) else (filters or {})
 	hiring_contract = filters.get("hiring_contract")
+	purchase_order = filters.get("purchase_order")
 	month = filters.get("service_month")
 	year = filters.get("service_year")
 
-	if not (hiring_contract and month and year):
+	if not ((hiring_contract or purchase_order) and month and year):
 		return []
 
+	source_field = "hiring_contract" if hiring_contract else "purchase_order"
+	source_value = hiring_contract or purchase_order
+
 	return frappe.db.sql(
-		"""
+		f"""
 		select name, month
 		from `tabEquipment Timesheet`
-		where hiring_contract = %(hiring_contract)s
+		where {source_field} = %(source_value)s
 		  and docstatus = 1
 		  and workflow_state = 'Approved'
 		  and month(service_from_date) = %(month_num)s
@@ -122,7 +132,7 @@ def timesheet_query(doctype, txt, searchfield, start, page_len, filters):
 		limit %(start)s, %(page_len)s
 		""",
 		{
-			"hiring_contract": hiring_contract,
+			"source_value": source_value,
 			"month_num": MONTH_NUM.get(month),
 			"year": year,
 			"txt": f"%{txt}%",
@@ -160,19 +170,26 @@ def equipment_in_timesheet_query(doctype, txt, searchfield, start, page_len, fil
 
 
 @frappe.whitelist()
-def get_row_details(hiring_contract, timesheet, equipment, vehicle_number=None):
+def get_row_details(timesheet, equipment, vehicle_number=None, hiring_contract=None, purchase_order=None):
 	"""The receipt row of a unit (equipment + Vehicle Reg. No.) of the timesheet."""
 	ts = frappe.get_doc("Equipment Timesheet", timesheet)
 	ts_row = find_timesheet_unit(ts.details, equipment, vehicle_number, timesheet)
 
-	contract_row = find_unit(get_contract_units(hiring_contract), equipment, ts_row.vehicle_number, hiring_contract)
+	vendor_contract = None
+	if purchase_order:
+		contract_row = find_unit(get_po_contract_units(purchase_order), equipment, ts_row.vehicle_number, purchase_order)
+		vendor_contract = contract_row.vendor_contract
+		threshold_doctype, threshold_name = "Vendor Contract", vendor_contract
+	else:
+		contract_row = find_unit(get_contract_units(hiring_contract), equipment, ts_row.vehicle_number, hiring_contract)
+		threshold_doctype, threshold_name = "Hiring Contract", hiring_contract
 
 	billing_frequency = contract_row.frequency or "Daily"
 	days_worked = sum(1 for f in DAY_FIELDS if flt(ts_row.get(f)) > 0)
 
 	monthly_rate = 0
 	if billing_frequency == "Monthly":
-		threshold = flt(frappe.db.get_value("Hiring Contract", hiring_contract, "total_operational_hours"))
+		threshold = flt(frappe.db.get_value(threshold_doctype, threshold_name, "total_operational_hours"))
 		capacity_hours = _month_capacity_hours(ts.service_from_date, threshold)
 		quantity = flt(ts_row.normal_hours) + flt(ts_row.overtime_hours)
 		monthly_rate = flt(contract_row.rate)
@@ -188,17 +205,26 @@ def get_row_details(hiring_contract, timesheet, equipment, vehicle_number=None):
 		quantity = _convert_qty(days_worked, billing_frequency, ts.service_from_date, ts_row)
 		amount = flt(rate) * flt(quantity)
 
-	# OT Rate and Deduction have no contract or timesheet field to fetch
-	# from (Equipment Timesheet carries no amounts, only hours) — both
-	# start blank, the user fills them in on the row; OT Amount/Net
-	# Amount/VAT are then kept in sync by
-	# HiringReceipt.calculate_row_amounts() on every save.
-	ot_rate = 0
-	ot_amount = 0
-	deduction_amount = 0
+	# Hiring Contract has no OT Rate / Deduction field to fetch from (Equipment
+	# Timesheet carries no amounts, only hours) — both start blank there, unchanged
+	# from before. A PO-sourced row's Vendor Contract carries header-level ot_rate /
+	# deduction_rate, used here as-is as the row's starting default (still editable).
+	if vendor_contract:
+		ot_rate, deduction_amount = frappe.db.get_value(
+			"Vendor Contract", vendor_contract, ["ot_rate", "deduction_rate"]
+		) or (0, 0)
+		ot_rate = flt(ot_rate)
+		deduction_amount = flt(deduction_amount)
+	else:
+		ot_rate = 0
+		deduction_amount = 0
+	# OT Amount/Net Amount/VAT are kept in sync by HiringReceipt.calculate_row_amounts()
+	# on every save; computed here too so a nonzero OT Rate default isn't shown
+	# alongside a stale OT Amount of 0 before the row is first saved.
+	ot_amount = flt(ts_row.overtime_hours) * ot_rate
 	net_amount = amount + ot_amount - deduction_amount
 
-	company = _get_company(hiring_contract)
+	company = _get_company(hiring_contract=hiring_contract, purchase_order=purchase_order)
 	vat_rate = _get_item_vat_rate(equipment, company) if company else 0
 	vat_amount = net_amount * vat_rate / 100 if vat_rate else 0
 
@@ -228,17 +254,20 @@ def get_row_details(hiring_contract, timesheet, equipment, vehicle_number=None):
 
 
 @frappe.whitelist()
-def get_timesheets_for_period(hiring_contract, service_month, service_year):
-	"""Every Approved timesheet against this contract for this service
-	month/year, with every one of its equipment rows already resolved —
-	backs the "Get Timesheets" button, so the user doesn't have to add
-	each timesheet/equipment pair one at a time through the grid.
+def get_timesheets_for_period(service_month, service_year, hiring_contract=None, purchase_order=None):
+	"""Every Approved timesheet against this contract (or Purchase Order) for this service
+	month/year, with every one of its equipment rows already resolved — backs the "Get
+	Timesheets" button, so the user doesn't have to add each timesheet/equipment pair one at
+	a time through the grid.
 	"""
+	source_field = "hiring_contract" if hiring_contract else "purchase_order"
+	source_value = hiring_contract or purchase_order
+
 	timesheets = frappe.db.sql(
-		"""
+		f"""
 		select name
 		from `tabEquipment Timesheet`
-		where hiring_contract = %(hiring_contract)s
+		where {source_field} = %(source_value)s
 		  and docstatus = 1
 		  and workflow_state = 'Approved'
 		  and month(service_from_date) = %(month_num)s
@@ -246,7 +275,7 @@ def get_timesheets_for_period(hiring_contract, service_month, service_year):
 		order by name
 		""",
 		{
-			"hiring_contract": hiring_contract,
+			"source_value": source_value,
 			"month_num": MONTH_NUM.get(service_month),
 			"year": service_year,
 		},
@@ -257,7 +286,13 @@ def get_timesheets_for_period(hiring_contract, service_month, service_year):
 	for ts in timesheets:
 		ts_doc = frappe.get_doc("Equipment Timesheet", ts.name)
 		for detail in ts_doc.details:
-			details = get_row_details(hiring_contract, ts.name, detail.equipment, detail.vehicle_number)
+			details = get_row_details(
+				timesheet=ts.name,
+				equipment=detail.equipment,
+				vehicle_number=detail.vehicle_number,
+				hiring_contract=hiring_contract,
+				purchase_order=purchase_order,
+			)
 			rows.append({"timesheet": ts.name, "equipment": detail.equipment, **details})
 	return rows
 
@@ -304,7 +339,11 @@ def _get_item_vat_rate(item_code, company):
 	return sum(flt(r) for r in rates)
 
 
-def _get_company(hiring_contract):
+def _get_company(hiring_contract=None, purchase_order=None):
+	if purchase_order:
+		# Purchase Order already carries its own Company directly -- no Fleet
+		# Hiring Request / Cost Center chain to walk for this path.
+		return frappe.db.get_value("Purchase Order", purchase_order, "company")
 	fleet_hiring_request = frappe.db.get_value("Hiring Contract", hiring_contract, "fleet_hiring_request")
 	if not fleet_hiring_request:
 		return None
@@ -320,7 +359,9 @@ def _get_company(hiring_contract):
 def create_purchase_receipt(hiring_receipt_name):
 	hr = frappe.get_doc("Hiring Receipt", hiring_receipt_name)
 
-	po_name = _get_linked_purchase_order(hr.hiring_contract)
+	# PO-sourced: the Purchase Order is already known directly. Hiring Contract-sourced:
+	# resolved through the contract's own Fleet Hiring Request, as before.
+	po_name = hr.purchase_order or _get_linked_purchase_order(hr.hiring_contract)
 	if not po_name:
 		frappe.throw(
 			_("No submitted Purchase Order was found for contract {0} — cannot create a Purchase Receipt.").format(
@@ -372,7 +413,7 @@ def create_purchase_receipt(hiring_receipt_name):
 	pr.items = []
 
 	for row in hr.timesheets:
-		line = _pr_line_values(hr.hiring_contract, row)
+		line = _pr_line_values(row, hiring_contract=hr.hiring_contract, purchase_order=hr.purchase_order)
 		# A Monthly row's PR line is in "Month" units, which won't match
 		# the PO item's own UOM (whatever real unit — e.g. "Nos" — the
 		# contract was raised in) — ERPNext's PR-vs-PO validation enforces
@@ -412,7 +453,7 @@ def create_purchase_receipt(hiring_receipt_name):
 	return pr.name
 
 
-def _pr_line_values(hiring_contract, row):
+def _pr_line_values(row, hiring_contract=None, purchase_order=None):
 	"""Daily/Yearly/Hourly rows carry their voucher Quantity/Rate across
 	unchanged. A Monthly row's voucher values are in hours (see the module
 	docstring), so this converts them back to the contract's actual
@@ -423,10 +464,16 @@ def _pr_line_values(hiring_contract, row):
 	if row.billing_frequency != "Monthly":
 		return {"uom": row.uom, "qty": flt(row.quantity), "rate": flt(row.rate)}
 
-	contract_rate = find_unit(
-		get_contract_units(hiring_contract), row.equipment, row.get("vehicle_number"), hiring_contract
-	).rate
-	threshold = flt(frappe.db.get_value("Hiring Contract", hiring_contract, "total_operational_hours"))
+	if purchase_order:
+		units = get_po_contract_units(purchase_order)
+		unit = find_unit(units, row.equipment, row.get("vehicle_number"), purchase_order)
+		threshold_doctype, threshold_name = "Vendor Contract", unit.vendor_contract
+	else:
+		unit = find_unit(get_contract_units(hiring_contract), row.equipment, row.get("vehicle_number"), hiring_contract)
+		threshold_doctype, threshold_name = "Hiring Contract", hiring_contract
+
+	contract_rate = unit.rate
+	threshold = flt(frappe.db.get_value(threshold_doctype, threshold_name, "total_operational_hours"))
 	capacity_hours = _month_capacity_hours(row.service_from, threshold)
 	qty = flt(row.normal_hours) / capacity_hours if capacity_hours else flt(row.normal_hours)
 

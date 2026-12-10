@@ -12,6 +12,8 @@
   "item_name",
   "item_description",
   "uom",
+  "vehicle_number",
+  "frequency",
   "rate",
   "currency"
  ],
@@ -43,6 +45,17 @@
    "fieldname": "uom",
    "fieldtype": "Data",
    "label": "UOM"
+  },
+  {
+   "fieldname": "vehicle_number",
+   "fieldtype": "Data",
+   "label": "Vehicle Reg. No."
+  },
+  {
+   "fieldname": "frequency",
+   "fieldtype": "Select",
+   "label": "Billing Frequency",
+   "options": "\nHourly\nDaily\nMonthly\nYearly"
   },
   {
    "fieldname": "rate",

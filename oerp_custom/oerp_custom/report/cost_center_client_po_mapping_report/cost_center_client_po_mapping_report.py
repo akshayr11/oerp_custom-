@@ -55,6 +55,7 @@ def get_data(filters):
 		"gle.company = %(company)s",
 		"gle.posting_date BETWEEN %(from_date)s AND %(to_date)s",
 		"gle.is_cancelled = 0",
+		"(COALESCE(si.po_no, se.custom_client_po, '') != '')",
 	]
 	values = {
 		"company": filters.company,

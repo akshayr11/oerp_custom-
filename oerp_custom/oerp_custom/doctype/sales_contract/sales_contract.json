@@ -92,9 +92,11 @@
    "label": "Contract End Date"
   },
   {
+   "description": "Sum of Qty × Rate across the Items table below, computed automatically.",
    "fieldname": "contract_value",
    "fieldtype": "Float",
-   "label": "Contract Value"
+   "label": "Contract Value",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_kmkz",

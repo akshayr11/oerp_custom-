@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from oerp_custom.overrides.month_closing import clear_cache, get_month_dates
+from oerp_custom.overrides.month_closing import CLOSABLE_DOCTYPES, clear_cache, get_month_dates
 
 
 class MonthClosing(Document):
@@ -53,7 +53,7 @@ class MonthClosing(Document):
 
 	@frappe.whitelist()
 	def get_doctypes_for_closing(self):
-		return [{"document_type": doctype, "closed": 1} for doctype in frappe.get_hooks("period_closing_doctypes")]
+		return [{"document_type": doctype, "closed": 1} for doctype in CLOSABLE_DOCTYPES]
 
 	def on_update(self):
 		clear_cache()

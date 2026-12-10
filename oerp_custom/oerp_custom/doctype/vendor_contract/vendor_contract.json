@@ -20,6 +20,9 @@
   "contract_start_date",
   "contract_end_date",
   "contract_value",
+  "total_operational_hours",
+  "ot_rate",
+  "deduction_rate",
   "column_break_kmkz",
   "items_section",
   "vendor_contract_items_table",
@@ -101,6 +104,21 @@
    "fieldname": "contract_value",
    "fieldtype": "Float",
    "label": "Contract Value"
+  },
+  {
+   "fieldname": "total_operational_hours",
+   "fieldtype": "Float",
+   "label": "Total Operational Hours"
+  },
+  {
+   "fieldname": "ot_rate",
+   "fieldtype": "Currency",
+   "label": "OT Rate"
+  },
+  {
+   "fieldname": "deduction_rate",
+   "fieldtype": "Currency",
+   "label": "Deduction Rate"
   },
   {
    "fieldname": "column_break_kmkz",

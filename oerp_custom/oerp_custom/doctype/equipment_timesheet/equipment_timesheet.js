@@ -5,9 +5,12 @@ const DAY_FIELDS = Array.from({ length: 31 }, (_, i) => `day_${i + 1}`);
 
 frappe.ui.form.on("Equipment Timesheet", {
 	setup(frm) {
-		// Only a live (submitted, not cancelled) contract has real equipment
+		// Only a live (submitted, not cancelled) contract/PO has real equipment
 		// rows and a Total Operational Hours cap to compute against.
 		frm.set_query("hiring_contract", () => {
+			return { filters: { docstatus: 1 } };
+		});
+		frm.set_query("purchase_order", () => {
 			return { filters: { docstatus: 1 } };
 		});
 	},
@@ -15,6 +18,9 @@ frappe.ui.form.on("Equipment Timesheet", {
 	refresh(frm) {
 		if (frm.doc.hiring_contract && frm.is_new()) {
 			frm.add_custom_button(__("Equipment from Contract"), () => get_equipment_from_contract(frm), __("Get"));
+		}
+		if (frm.doc.purchase_order && frm.is_new()) {
+			frm.add_custom_button(__("Equipment from Purchase Order"), () => get_equipment_from_po(frm), __("Get"));
 		}
 
 		if (frm.doc.docstatus === 0) {
@@ -39,6 +45,11 @@ frappe.ui.form.on("Equipment Timesheet", {
 	hiring_contract(frm) {
 		frm._contract_threshold = undefined;
 		frm._monthly_equipment_set = undefined;
+		frm.refresh();
+	},
+
+	purchase_order(frm) {
+		frm._po_units = undefined;
 		frm.refresh();
 	},
 
@@ -98,7 +109,7 @@ function get_equipment_from_contract(frm) {
 
 			frm.clear_table("details");
 			contract.items.forEach((item) => {
-				const row = frm.add_child("details", {
+				frm.add_child("details", {
 					equipment: item.equipment,
 					equipment_name: item.equipment_name,
 					vehicle_number: item.vehicle_number,
@@ -108,6 +119,44 @@ function get_equipment_from_contract(frm) {
 			frm.refresh_field("details");
 		},
 	});
+}
+
+function get_equipment_from_po(frm) {
+	get_po_units(frm).then((units) => {
+		if (!units.length) {
+			frappe.msgprint(__("No Vendor Contract-linked equipment rows were found on this Purchase Order."));
+			return;
+		}
+
+		frm.clear_table("details");
+		units.forEach((unit) => {
+			frm.add_child("details", {
+				equipment: unit.equipment,
+				equipment_name: unit.equipment_name,
+				vehicle_number: unit.vehicle_number,
+				rate: unit.rate,
+			});
+		});
+		frm.refresh_field("details");
+	});
+}
+
+// Resolved Vendor Contract units for this PO (equipment, vehicle_number, rate,
+// frequency, total_operational_hours) -- backs both the "Get Equipment from
+// Purchase Order" button and the live hours preview below.
+function get_po_units(frm) {
+	if (frm._po_units !== undefined) {
+		return Promise.resolve(frm._po_units);
+	}
+	return frappe
+		.call({
+			method: "oerp_custom.overrides.equipment_timesheet.get_po_units",
+			args: { purchase_order: frm.doc.purchase_order },
+		})
+		.then((r) => {
+			frm._po_units = r.message || [];
+			return frm._po_units;
+		});
 }
 
 const UPLOAD_METHODS = "oerp_custom.oerp_custom.doctype.equipment_timesheet.equipment_timesheet";
@@ -222,7 +271,7 @@ function recalculate_row(frm, cdt, cdn) {
 
 	const active_day_fields = get_active_day_fields(frm);
 
-	const apply = (contract_threshold, monthly_equipment) => {
+	const apply = ({ threshold, is_monthly }) => {
 		let day_total = 0;
 		active_day_fields.forEach((f) => (day_total += flt(row[f])));
 
@@ -236,22 +285,22 @@ function recalculate_row(frm, cdt, cdn) {
 			row.breakdown_hours = day_total;
 			row.normal_hours = 0;
 			row.overtime_hours = 0;
-		} else if (contract_threshold) {
+		} else if (threshold) {
 			let normal = 0;
 			let overtime = 0;
 			let deficit = 0;
 			active_day_fields.forEach((f) => {
 				const value = flt(row[f]);
-				normal += Math.min(value, contract_threshold);
-				overtime += Math.max(0, value - contract_threshold);
-				deficit += Math.max(0, contract_threshold - value);
+				normal += Math.min(value, threshold);
+				overtime += Math.max(0, value - threshold);
+				deficit += Math.max(0, threshold - value);
 			});
 			row.normal_hours = normal;
 			row.overtime_hours = overtime;
 			// Breakdown as a deficit-from-threshold only applies to
 			// Monthly-billed contract items — everything else keeps 0,
 			// same as before.
-			row.breakdown_hours = monthly_equipment.has(unit_key(row.equipment, row.vehicle_number)) ? deficit : 0;
+			row.breakdown_hours = is_monthly ? deficit : 0;
 		} else {
 			row.normal_hours = day_total;
 			row.overtime_hours = 0;
@@ -262,8 +311,28 @@ function recalculate_row(frm, cdt, cdn) {
 		update_totals(frm);
 	};
 
-	Promise.all([get_contract_threshold(frm), get_monthly_equipment_set(frm)]).then(
-		([threshold, monthly_equipment]) => apply(threshold, monthly_equipment)
+	get_unit_info(frm, row).then(apply);
+}
+
+// {threshold, is_monthly} for one row's own unit — a PO-sourced timesheet's rows can
+// resolve to different Vendor Contracts, so this is per-row, not a single frm-wide value.
+function get_unit_info(frm, row) {
+	if (frm.doc.purchase_order) {
+		return get_po_units(frm).then((units) => {
+			const unit =
+				units.find((u) => u.equipment === row.equipment && (u.vehicle_number || "") === (row.vehicle_number || "")) ||
+				units.find((u) => u.equipment === row.equipment);
+			return {
+				threshold: flt(unit && unit.total_operational_hours),
+				is_monthly: !!(unit && unit.frequency === "Monthly"),
+			};
+		});
+	}
+	return Promise.all([get_contract_threshold(frm), get_monthly_equipment_set(frm)]).then(
+		([threshold, monthly_equipment]) => ({
+			threshold,
+			is_monthly: monthly_equipment.has(unit_key(row.equipment, row.vehicle_number)),
+		})
 	);
 }
 

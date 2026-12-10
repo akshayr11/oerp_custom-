@@ -11,6 +11,7 @@
   "naming_series",
   "amended_from",
   "hiring_contract",
+  "purchase_order",
   "column_break_1",
   "vendor_name",
   "payment_term",
@@ -70,8 +71,14 @@
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Contract",
-   "options": "Hiring Contract",
-   "reqd": 1
+   "options": "Hiring Contract"
+  },
+  {
+   "fieldname": "purchase_order",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Purchase Order",
+   "options": "Purchase Order"
   },
   {
    "fieldname": "column_break_1",

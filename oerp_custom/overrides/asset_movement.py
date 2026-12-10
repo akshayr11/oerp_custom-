@@ -2,6 +2,41 @@ import frappe
 from frappe import _
 
 
+@frappe.whitelist()
+def hired_equipment_query(doctype, txt, searchfield, start, page_len, filters):
+	"""Equipment Link query for Asset Movement's custom_hired_items child table --
+	restricts the dropdown to only equipment that's actually on the selected Hiring
+	Contract (the real check still lives server-side in validate_hired_asset_contract
+	below; this just shapes what's offered)."""
+	filters = frappe.parse_json(filters) if isinstance(filters, str) else (filters or {})
+	contract = filters.get("hiring_contract")
+	if not contract:
+		return []
+	return frappe.get_all(
+		"Hiring Contract Item",
+		filters={"parent": contract, "equipment": ("like", f"%{txt}%")},
+		fields=["equipment"],
+		distinct=True,
+		as_list=True,
+	)
+
+
+@frappe.whitelist()
+def get_contract_equipment_units(hiring_contract):
+	"""Equipment -> list of Vehicle Reg. No. on this Hiring Contract, for
+	auto-filling vehicle_number on Asset Movement's custom_hired_items when
+	an equipment resolves to exactly one unit."""
+	rows = frappe.get_all(
+		"Hiring Contract Item",
+		filters={"parent": hiring_contract},
+		fields=["equipment", "equipment_name", "vehicle_number"],
+	)
+	out = {}
+	for row in rows:
+		out.setdefault(row.equipment, []).append(row)
+	return out
+
+
 def validate_hired_asset_contract(doc, method=None):
 	"""Hired equipment is never registered in the system as an Asset, so it
 	can't go in the core `assets` table (Asset Movement Item.asset is a

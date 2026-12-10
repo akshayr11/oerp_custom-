@@ -12,6 +12,7 @@ own rate, frequency, hours and bill.
 
 import frappe
 from frappe import _
+from frappe.utils import flt
 
 
 def norm(value):
@@ -34,6 +35,82 @@ def get_contract_units(hiring_contract):
 		fields=["name", "equipment", "equipment_name", "vehicle_number", "uom", "frequency", "rate", "qty"],
 		order_by="idx asc",
 	)
+
+
+def _vehicle_from_description(description, equipment_name):
+	"""Reverse of unit_label: "{equipment_name} ({reg_no})" -> reg_no, or None."""
+	description = (description or "").strip()
+	prefix = f"{equipment_name or ''} ("
+	if description.startswith(prefix) and description.endswith(")"):
+		return description[len(prefix):-1].strip() or None
+	return None
+
+
+def get_po_contract_units(purchase_order):
+	"""Equivalent of get_contract_units, but resolved per Purchase Order Item row through that
+	row's own custom_vendor_contract (already set by
+	oerp_custom.overrides.purchase_order.validate_contract_scope on every PO save) instead of a
+	single Hiring Contract -- a PO's rows can in principle name different Vendor Contracts, so
+	this resolves one unit per row, not per contract.
+	"""
+	rows = frappe.get_all(
+		"Purchase Order Item",
+		filters={"parent": purchase_order},
+		fields=["item_code", "item_name", "description", "custom_vendor_contract"],
+	)
+
+	units = []
+	contract_items_cache = {}
+	for row in rows:
+		if not row.custom_vendor_contract:
+			continue
+		if row.custom_vendor_contract not in contract_items_cache:
+			contract_items_cache[row.custom_vendor_contract] = frappe.get_all(
+				"Vendor Contract Items Table",
+				filters={"parent": row.custom_vendor_contract, "parenttype": "Vendor Contract"},
+				fields=["item", "rate", "uom", "frequency", "vehicle_number"],
+			)
+		candidates = [c for c in contract_items_cache[row.custom_vendor_contract] if c.item == row.item_code]
+
+		vehicle_number = _vehicle_from_description(row.description, row.item_name)
+		unit = find_unit(candidates, row.item_code, vehicle_number, throw=False)
+		if not unit and len(candidates) == 1:
+			unit = candidates[0]
+		if unit:
+			units.append(
+				{
+					**unit,
+					"equipment": row.item_code,
+					"equipment_name": row.item_name,
+					"vendor_contract": row.custom_vendor_contract,
+				}
+			)
+	return units
+
+
+def get_po_units_with_thresholds(purchase_order):
+	"""get_po_contract_units, each unit also carrying its own Vendor Contract's Total
+	Operational Hours -- a PO's rows can in principle resolve to different Vendor Contracts,
+	so this is resolved per contract, not once for the whole PO.
+	"""
+	units = get_po_contract_units(purchase_order)
+	thresholds = {}
+	for u in units:
+		vc = u["vendor_contract"]
+		if vc not in thresholds:
+			thresholds[vc] = flt(frappe.db.get_value("Vendor Contract", vc, "total_operational_hours"))
+		u["total_operational_hours"] = thresholds[vc]
+	return units
+
+
+def validate_single_source(doc):
+	"""Equipment Timesheet / Hiring Receipt validate: exactly one of Hiring Contract or
+	Purchase Order -- both flows are allowed (Fleet Hiring Request -> Hiring Contract, and the
+	newer MR -> Vendor Contract -> Blanket Order -> PO), but a document can't be sourced from
+	both at once.
+	"""
+	if bool(doc.get("hiring_contract")) == bool(doc.get("purchase_order")):
+		frappe.throw(_("Set exactly one of Contract or Purchase Order, not both or neither."))
 
 
 def find_unit(units, equipment, vehicle_number, hiring_contract=None, throw=True):

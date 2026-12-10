@@ -47,24 +47,45 @@ NOT_BILLABLE_STATUSES = {"Idle", "Overtime", "Off", "De-hired"}
 
 class EquipmentTimesheet(Document):
 	def validate(self):
+		from oerp_custom.overrides.hiring_vehicle import validate_single_source
+
+		validate_single_source(self)
 		self.set_month_label()
-		self.set_contract_units()
-		self.calculate_hours()
+		units = self.resolve_units()
+		self.set_contract_units(units)
+		self.calculate_hours(units)
 		self.validate_no_duplicate_period()
 		self.validate_rejection_remarks()
 
-	def set_contract_units(self):
-		"""Each row is a unit of the contract (equipment + Vehicle Reg. No.), once per timesheet."""
-		from oerp_custom.overrides.hiring_vehicle import find_unit, get_contract_units, unit_key, unit_label
+	def resolve_units(self):
+		"""Hiring Contract Item rows (Hiring Contract-sourced) or Purchase Order Item rows
+		resolved through their own custom_vendor_contract (Purchase Order-sourced) -- either
+		way, each unit also carries its own contract's Total Operational Hours, since a
+		PO-sourced timesheet's rows can in principle resolve to different Vendor Contracts.
+		"""
+		from oerp_custom.overrides.hiring_vehicle import get_contract_units, get_po_units_with_thresholds
 
-		if not self.hiring_contract:
+		if self.hiring_contract:
+			threshold = flt(frappe.db.get_value("Hiring Contract", self.hiring_contract, "total_operational_hours"))
+			return [{**u, "total_operational_hours": threshold} for u in get_contract_units(self.hiring_contract)]
+
+		if self.purchase_order:
+			return get_po_units_with_thresholds(self.purchase_order)
+
+		return []
+
+	def set_contract_units(self, units):
+		"""Each row is a unit of the contract (equipment + Vehicle Reg. No.), once per timesheet."""
+		from oerp_custom.overrides.hiring_vehicle import find_unit, unit_key, unit_label
+
+		if not units:
 			return
-		units = get_contract_units(self.hiring_contract)
+		source = self.hiring_contract or self.purchase_order
 		seen = {}
 		for row in self.get("details") or []:
 			if not row.equipment:
 				continue
-			unit = find_unit(units, row.equipment, row.vehicle_number, self.hiring_contract)
+			unit = find_unit(units, row.equipment, row.vehicle_number, source)
 			row.vehicle_number = unit.vehicle_number or row.vehicle_number
 			if not row.rate:
 				row.rate = unit.rate
@@ -93,29 +114,19 @@ class EquipmentTimesheet(Document):
 		period_days = max(1, min(31, period_days))
 		return DAY_FIELDS[:period_days]
 
-	def calculate_hours(self):
-		threshold = flt(frappe.db.get_value("Hiring Contract", self.hiring_contract, "total_operational_hours"))
+	def calculate_hours(self, units):
 		active_day_fields = self.get_active_day_fields()
 		from oerp_custom.overrides.hiring_vehicle import unit_key
 
-		# Monthly-billed units (equipment + Vehicle Reg. No.)
-		monthly_equipment = {
-			unit_key(d.equipment, d.vehicle_number)
-			for d in frappe.get_all(
-				"Hiring Contract Item",
-				filters={
-					"parent": self.hiring_contract,
-					"parenttype": "Hiring Contract",
-					"frequency": "Monthly",
-				},
-				fields=["equipment", "vehicle_number"],
-			)
-		}
+		units_by_key = {unit_key(u.get("equipment"), u.get("vehicle_number")): u for u in units}
 
 		total_normal = total_ot = total_bd = 0
 
 		for row in self.get("details") or []:
 			day_total = sum(flt(row.get(f)) for f in active_day_fields)
+			unit = units_by_key.get(unit_key(row.equipment, row.vehicle_number))
+			threshold = flt(unit.get("total_operational_hours")) if unit else 0
+			is_monthly = bool(unit) and unit.get("frequency") == "Monthly"
 
 			if row.status in NOT_BILLABLE_STATUSES:
 				row.normal_hours = 0
@@ -135,9 +146,7 @@ class EquipmentTimesheet(Document):
 						deficit += max(0, threshold - value)
 					row.normal_hours = normal
 					row.overtime_hours = overtime
-					row.breakdown_hours = (
-						deficit if unit_key(row.equipment, row.vehicle_number) in monthly_equipment else 0
-					)
+					row.breakdown_hours = deficit if is_monthly else 0
 				else:
 					# No cap configured on the contract — nothing to compare
 					# against, so all hours count as normal.
@@ -159,7 +168,9 @@ class EquipmentTimesheet(Document):
 		that would double-count (and potentially double-bill, once it goes
 		through a Hiring Receipt) the same days.
 		"""
-		if not (self.hiring_contract and self.service_from_date and self.service_to_date):
+		if not (self.service_from_date and self.service_to_date):
+			return
+		if not (self.hiring_contract or self.purchase_order):
 			return
 
 		from oerp_custom.overrides.hiring_vehicle import unit_key, unit_label
@@ -169,14 +180,19 @@ class EquipmentTimesheet(Document):
 		if not equipment_codes:
 			return
 
+		# Hiring Contract-sourced timesheets only conflict with others against the same
+		# contract; Purchase Order-sourced ones only conflict with others against the same PO.
+		source_field = "hiring_contract" if self.hiring_contract else "purchase_order"
+		source_value = self.hiring_contract or self.purchase_order
+
 		# the same unit (equipment + Vehicle Reg. No.); other vehicles of the equipment are fine
 		conflicts = frappe.db.sql(
-			"""
+			f"""
 			select et.name, etd.equipment, etd.equipment_name, etd.vehicle_number
 			from `tabEquipment Timesheet` et
 			inner join `tabEquipment Timesheet Detail` etd
 				on etd.parent = et.name and etd.parenttype = 'Equipment Timesheet'
-			where et.hiring_contract = %(hiring_contract)s
+			where et.{source_field} = %(source_value)s
 			  and et.name != %(name)s
 			  and et.docstatus < 2
 			  and etd.equipment in %(equipment_codes)s
@@ -184,7 +200,7 @@ class EquipmentTimesheet(Document):
 			  and et.service_to_date >= %(service_from_date)s
 			""",
 			{
-				"hiring_contract": self.hiring_contract,
+				"source_value": source_value,
 				"name": self.name or "",
 				"equipment_codes": equipment_codes,
 				"service_to_date": self.service_to_date,

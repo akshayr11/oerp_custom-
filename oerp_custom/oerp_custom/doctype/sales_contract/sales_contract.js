@@ -17,3 +17,20 @@ frappe.ui.form.on("Sales Contract", {
 		}
 	},
 });
+
+// Contract Value = sum(Qty x Rate) across the items table -- set here just
+// for a live preview while editing; the server (sales_contract.py validate)
+// is what actually computes and persists it.
+frappe.ui.form.on("Sales Contract Items Table", {
+	qty: (frm) => set_contract_value(frm),
+	rate: (frm) => set_contract_value(frm),
+	sales_contract_items_table_remove: (frm) => set_contract_value(frm),
+});
+
+function set_contract_value(frm) {
+	const total = (frm.doc.sales_contract_items_table || []).reduce(
+		(sum, row) => sum + flt(row.qty) * flt(row.rate),
+		0
+	);
+	frm.set_value("contract_value", total);
+}
