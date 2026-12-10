@@ -4,8 +4,11 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import cint
 
 from oerp_custom.overrides.month_closing import CLOSABLE_DOCTYPES, clear_cache, get_month_dates
+
+TRANSACTION_CLOSING_ROLE = "Transaction Closing"
 
 
 class MonthClosing(Document):
@@ -13,6 +16,7 @@ class MonthClosing(Document):
 		self.from_date, self.to_date = get_month_dates(self.month, self.year)
 		self.validate_documents()
 		self.validate_unlock_sequence()
+		self.validate_locked()
 
 	def before_insert(self):
 		if not self.closed_documents:
@@ -49,6 +53,40 @@ class MonthClosing(Document):
 					frappe.get_desk_link("Month Closing", later.name), later.month, later.year, self.month, self.year
 				),
 				title=_("Close Later Months First"),
+			)
+
+	def validate_locked(self):
+		"""Once Locked is checked and saved, the document is frozen: nobody can
+		change anything, including the Transaction Closing role -- the one thing
+		that role alone may still do is uncheck Locked itself, in a save that
+		touches nothing else. Enforced here (not just permlevel) because it has
+		to key off the document's own current value, not a fixed per-field
+		permission.
+		"""
+		if self.is_new():
+			return
+
+		before = self.get_doc_before_save()
+		if not before or not before.locked:
+			return
+
+		desk_link = frappe.get_desk_link("Month Closing", self.name)
+
+		if TRANSACTION_CLOSING_ROLE not in frappe.get_roles():
+			frappe.throw(
+				_("{0} is locked. Only the Transaction Closing role can unlock it.").format(desk_link),
+				frappe.PermissionError,
+				title=_("Locked"),
+			)
+
+		other_fields = ("company", "month", "year", "disabled", "exempted_role", "remarks")
+		sig = lambda rows: sorted((row.document_type, cint(row.closed)) for row in rows)
+		if any(self.get(f) != before.get(f) for f in other_fields) or sig(self.closed_documents) != sig(
+			before.closed_documents
+		):
+			frappe.throw(
+				_("{0} is locked. Uncheck Lock before making any other change.").format(desk_link),
+				title=_("Locked"),
 			)
 
 	@frappe.whitelist()

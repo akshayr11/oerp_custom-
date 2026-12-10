@@ -20,7 +20,7 @@ def check_installation():
         'Material Request':['custom_by_material_','custom_by_service_','custom_by_hiring_','custom_by_assets_','custom_service_type','workflow_state'],
         'Vendor Contract':['material_request','company','vendor','contract_no','contract_start_date','contract_end_date','service_type','vendor_contract_items_table','contract_value'],
         'Vendor Contract Items Table':['item','qty','rate','currency','uom','item_tax_template','reg_no'],
-        'Blanket Order':['custom_vendor_contract','custom_service_type','custom_total_operational_hours'],
+        'Blanket Order':['custom_vendor_contract','custom_contract_service_type','custom_total_operational_hours'],
         'Blanket Order Item':['custom_item_tax_template','custom_ordered_value','custom_reg_no'],
         'Purchase Order Item':['custom_vendor_contract','blanket_order','material_request','material_request_item','net_amount','stock_qty'],
     }

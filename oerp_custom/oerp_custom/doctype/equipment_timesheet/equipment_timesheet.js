@@ -10,9 +10,9 @@ frappe.ui.form.on("Equipment Timesheet", {
 		frm.set_query("hiring_contract", () => {
 			return { filters: { docstatus: 1 } };
 		});
-		frm.set_query("purchase_order", () => {
-			return { filters: { docstatus: 1 } };
-		});
+		frm.set_query("purchase_order", () => ({
+			query: "oerp_custom.overrides.equipment_timesheet.hiring_purchase_order_query",
+		}));
 	},
 
 	refresh(frm) {

@@ -13,6 +13,7 @@
   "to_date",
   "disabled",
   "exempted_role",
+  "locked",
   "section_break_1",
   "closed_documents",
   "remarks"
@@ -80,6 +81,13 @@
    "options": "Role"
   },
   {
+   "default": "0",
+   "description": "Once checked and saved, every field on this Month Closing (including this one) becomes read-only for everyone except the Transaction Closing role.",
+   "fieldname": "locked",
+   "fieldtype": "Check",
+   "label": "Lock"
+  },
+  {
    "fieldname": "section_break_1",
    "fieldtype": "Section Break"
   },
@@ -87,8 +95,7 @@
    "fieldname": "closed_documents",
    "fieldtype": "Table",
    "label": "Closed Documents",
-   "options": "Month Closing Document",
-   "reqd": 1
+   "options": "Month Closing Document"
   },
   {
    "fieldname": "remarks",
@@ -97,7 +104,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-08 00:00:00",
+ "modified": "2026-12-10 00:00:01",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Month Closing",
@@ -140,6 +147,18 @@
    "write": 1
   },
   {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Transaction Closing",
+   "share": 1,
+   "write": 1
+  },
+  {
    "permlevel": 1,
    "read": 1,
    "role": "System Manager",
@@ -155,6 +174,12 @@
    "permlevel": 1,
    "read": 1,
    "role": "Accounts User"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Transaction Closing",
+   "write": 1
   }
  ],
  "sort_field": "modified",

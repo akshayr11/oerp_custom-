@@ -331,8 +331,8 @@ function set_purchase_type_from_blanket_order(frm) {
 	}
 	frm._bo_type_synced = true;
 
-	frappe.db.get_value("Blanket Order", row.blanket_order, "custom_service_type").then((r) => {
-		const service_type = (r.message || {}).custom_service_type;
+	frappe.db.get_value("Blanket Order", row.blanket_order, "custom_contract_service_type").then((r) => {
+		const service_type = (r.message || {}).custom_contract_service_type;
 		const purchase_type = BO_TO_PO_TYPE[service_type];
 		const df = frappe.meta.get_docfield("Purchase Order", "purchase_type");
 		const allowed = ((df && df.options) || "").split("\n");

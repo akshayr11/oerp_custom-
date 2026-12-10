@@ -4,8 +4,17 @@
 """Blanket Order: naming series by Service Type.
 
 Custom Fields on Blanket Order (Customize Form):
-    custom_vendor_contract  Link -> Vendor Contract
-    custom_service_type     Select: Material / Service / Hiring / Assets
+    custom_vendor_contract       Link -> Vendor Contract
+    custom_contract_service_type  Select: Material / Service / Hiring / Assets
+
+(Named custom_contract_service_type, not custom_service_type, because Purchase
+Order already has its own unrelated custom_service_type -- a Link to Item Group
+used by the Service-type Material Request flow. Same fieldname on both doctypes
+would make core's Blanket Order -> PO mapper's same-fieldname copy silently
+overwrite that field with this one's Select value, which isn't a valid Item
+Group -- this is exactly what happened before the rename, caught only once a
+Blanket Order -> PO was actually made through the real "Make" button rather
+than a hand-built test PO.)
 
 Series:
     Material -> BLR-MAT-.YYYY.-.#####
@@ -19,7 +28,7 @@ import frappe
 from frappe import _
 
 # Keep in sync with public/js/blanket_order.js
-SERVICE_TYPE_FIELD = "custom_service_type"
+SERVICE_TYPE_FIELD = "custom_contract_service_type"
 
 # Keep in sync with BO_SERIES in public/js/blanket_order.js
 BLANKET_ORDER_SERIES = {

@@ -13,6 +13,8 @@
   "hiring_contract",
   "fleet_hiring_request",
   "purchase_order",
+  "vendor_contract",
+  "blanket_order",
   "column_break_1",
   "month",
   "section_break_period",
@@ -71,6 +73,24 @@
    "fieldtype": "Link",
    "label": "Purchase Order",
    "options": "Purchase Order"
+  },
+  {
+   "depends_on": "eval:doc.purchase_order",
+   "description": "Traceability only, set automatically from the Purchase Order -- not used in any rate/hours calculation.",
+   "fieldname": "vendor_contract",
+   "fieldtype": "Link",
+   "label": "Vendor Contract",
+   "options": "Vendor Contract",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.purchase_order",
+   "description": "Traceability only, set automatically from the Purchase Order -- not used in any rate/hours calculation.",
+   "fieldname": "blanket_order",
+   "fieldtype": "Link",
+   "label": "Blanket Order",
+   "options": "Blanket Order",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_1",

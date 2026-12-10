@@ -53,3 +53,25 @@ def get_po_units(purchase_order):
 	get_equipment_from_contract's own frappe.client.get call for the Hiring Contract path.
 	"""
 	return get_po_units_with_thresholds(purchase_order)
+
+
+@frappe.whitelist()
+def hiring_purchase_order_query(doctype, txt, searchfield, start, page_len, filters):
+	"""Restricts Equipment Timesheet's Purchase Order field to POs that actually trace back
+	to a Hiring-type Vendor Contract -- a Material/Service/Assets PO has no equipment rows to
+	build a timesheet from in the first place.
+	"""
+	return frappe.db.sql(
+		"""
+		select distinct po.name
+		from `tabPurchase Order` po
+		inner join `tabPurchase Order Item` poi on poi.parent = po.name
+		inner join `tabVendor Contract` vc on vc.name = poi.custom_vendor_contract
+		where po.docstatus = 1
+			and vc.service_type = 'Hiring'
+			and po.name like %(txt)s
+		order by po.name
+		limit %(page_len)s offset %(start)s
+		""",
+		{"txt": f"%{txt}%", "start": start, "page_len": page_len},
+	)

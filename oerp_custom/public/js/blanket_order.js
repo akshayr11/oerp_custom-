@@ -38,7 +38,7 @@ frappe.ui.form.on("Blanket Order", {
 		if (frm.is_new() && frm.doc.docstatus === 0) {
 			// Series follows Service Type; users don't pick it by hand
 			frm.set_df_property("naming_series", "read_only", 1);
-			frm.trigger("custom_service_type");
+			frm.trigger("custom_contract_service_type");
 
 			if (frm.doc.custom_vendor_contract && !frm.doc.supplier) {
 				frm.trigger("custom_vendor_contract");
@@ -46,9 +46,9 @@ frappe.ui.form.on("Blanket Order", {
 		}
 	},
 
-	custom_service_type(frm) {
+	custom_contract_service_type(frm) {
 		if (frm.is_new()) {
-		    frm.set_value("naming_series", BO_SERIES[frm.doc.custom_service_type] || BO_DEFAULT_SERIES);
+		    frm.set_value("naming_series", BO_SERIES[frm.doc.custom_contract_service_type] || BO_DEFAULT_SERIES);
         }
 	},
 
@@ -69,7 +69,7 @@ frappe.ui.form.on("Blanket Order", {
             supplier: d.supplier,
             from_date: d.from_date,
             to_date: d.to_date,
-            custom_service_type: d.service_type, // fires custom_service_type -> sets series
+            custom_contract_service_type: d.service_type, // fires custom_contract_service_type -> sets series
             custom_total_operational_hours: d.total_operational_hours || 0,
             ...(d.company ? {company: d.company} : {}),
         });

@@ -7,6 +7,18 @@ const MONTHS = [
 ];
 
 frappe.ui.form.on("Month Closing", {
+	refresh(frm) {
+		if (frm.is_new() || !frm.doc.locked) return;
+
+		frm.disable_form();
+
+		if (frappe.user.has_role("Transaction Closing")) {
+			// the one thing this role may still do: uncheck Lock
+			frm.set_df_property("locked", "read_only", 0);
+			frm.enable_save();
+		}
+	},
+
 	onload(frm) {
 		frm.set_query("document_type", "closed_documents", () => ({
 			query: "oerp_custom.overrides.month_closing.document_type_query",
@@ -23,7 +35,7 @@ frappe.ui.form.on("Month Closing", {
 			frm.set_value("year", date.getFullYear());
 		}
 
-		if (!(frm.doc.closed_documents || []).length) {
+		if (!(frm.doc.closed_documents || []).some((row) => row.document_type)) {
 			frappe.call({
 				method: "get_doctypes_for_closing",
 				doc: frm.doc,

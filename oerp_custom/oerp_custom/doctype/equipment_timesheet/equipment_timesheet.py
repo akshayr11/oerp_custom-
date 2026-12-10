@@ -53,6 +53,7 @@ class EquipmentTimesheet(Document):
 		self.set_month_label()
 		units = self.resolve_units()
 		self.set_contract_units(units)
+		self.set_traceability(units)
 		self.calculate_hours(units)
 		self.validate_no_duplicate_period()
 		self.validate_rejection_remarks()
@@ -73,6 +74,22 @@ class EquipmentTimesheet(Document):
 			return get_po_units_with_thresholds(self.purchase_order)
 
 		return []
+
+	def set_traceability(self, units):
+		"""Purchase-Order-sourced only: Vendor Contract + Blanket Order, purely for
+		traceability -- never read back into any rate/hours calculation.
+		"""
+		if not self.purchase_order:
+			self.vendor_contract = None
+			self.blanket_order = None
+			return
+
+		self.vendor_contract = units[0]["vendor_contract"] if units else None
+		self.blanket_order = frappe.db.get_value(
+			"Purchase Order Item",
+			{"parent": self.purchase_order, "blanket_order": ("is", "set")},
+			"blanket_order",
+		)
 
 	def set_contract_units(self, units):
 		"""Each row is a unit of the contract (equipment + Vehicle Reg. No.), once per timesheet."""

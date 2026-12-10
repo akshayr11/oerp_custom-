@@ -181,7 +181,9 @@ def make_purchase_order_from_blanket_order(source_name):
 	target = _erpnext_make_order(source_name)
 
 	if target.doctype == "Purchase Order":
-		service_type = frappe.db.get_value("Blanket Order", source_name, "custom_service_type")
+		from oerp_custom.overrides.blanket_order import SERVICE_TYPE_FIELD
+
+		service_type = frappe.db.get_value("Blanket Order", source_name, SERVICE_TYPE_FIELD)
 		purchase_type = BO_TO_PO_TYPE.get(service_type)
 		if purchase_type and purchase_type in _purchase_type_options():
 			target.purchase_type = purchase_type

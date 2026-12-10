@@ -37,7 +37,7 @@ from frappe.utils import flt, get_link_to_form
 # Custom Fields on Blanket Order (Customize Form).
 # Keep in sync with public/js/blanket_order.js
 BO_VENDOR_CONTRACT_FIELD = "custom_vendor_contract"
-BO_SERVICE_TYPE_FIELD = "custom_service_type"
+BO_SERVICE_TYPE_FIELD = "custom_contract_service_type"  # not custom_service_type: collides with PO's own field of that name
 BO_HOURS_FIELD = "custom_total_operational_hours"
 # Custom Field on Blanket Order Item
 BO_ITEM_REG_NO_FIELD = "custom_reg_no"
@@ -364,8 +364,8 @@ def make_reg_no_fields():
 	outright with "Unknown column" once Blanket Order already had rows to insert.
 
 	Creates all of them in one pass:
-	  - Blanket Order: custom_vendor_contract (Link), custom_service_type (Select,
-	    same options as Vendor Contract.service_type), custom_total_operational_hours
+	  - Blanket Order: custom_vendor_contract (Link), custom_contract_service_type
+	    (Select, same options as Vendor Contract.service_type), custom_total_operational_hours
 	    (Float) -- see overrides/blanket_order.py's own module docstring.
 	  - Blanket Order Item: custom_reg_no (Data), custom_item_tax_template (Link),
 	    custom_ordered_value (Currency) -- see overrides/purchase_order.py's module
@@ -374,7 +374,13 @@ def make_reg_no_fields():
 	    WIP; added so core's Blanket Order -> PO mapper (same-fieldname copy, same
 	    mechanism as custom_vendor_contract) carries the reg. no. through to the PO
 	    row automatically. See oerp_custom.overrides.hiring_vehicle.get_po_contract_units.
+
+	Also drops Blanket Order's stale "custom_service_type" field if present -- its
+	first name, before the Purchase Order field-name collision below was found.
 	"""
+	if frappe.db.exists("Custom Field", "Blanket Order-custom_service_type"):
+		frappe.delete_doc("Custom Field", "Blanket Order-custom_service_type", ignore_permissions=True)
+
 	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 	create_custom_fields(
