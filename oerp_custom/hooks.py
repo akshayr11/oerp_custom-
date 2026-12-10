@@ -49,20 +49,40 @@ doctype_list_js = {
 }
 
 doctype_js = {
-    "Purchase Order": "public/js/purchase_order.js",
-    "Material Request": "public/js/material_request.js",
+    "Purchase Order": [
+        "public/js/purchase_order.js",
+        "public/js/contract_variation/purchase_order.js",
+    ],
     "Purchase Receipt": "public/js/purchase_receipt.js",
     "Request for Quotation": "public/js/rfq.js",
     "Supplier": "public/js/supplier.js",
     "Supplier Quotation": "public/js/supplier_quotation.js",
     "Payment Entry": "public/js/payment_entry.js",
     "Item": "public/js/item.js",
-    "Blanket Order": "public/js/blanket_order.js",
+    "Blanket Order": [
+        "public/js/blanket_order.js",
+        "public/js/contract_variation/blanket_order.js",
+    ],
+    "Material Request": [
+        "public/js/material_request.js",
+        "public/js/material_request_contract.js",
+        "public/js/contract_variation/material_request.js",
+    ],
     "Period Closing Voucher": "public/js/period_closing_voucher.js",
     "Sales Invoice": "public/js/sales_invoice.js",
     "Stock Entry": "public/js/stock_entry.js",
     "Asset Movement": "public/js/asset_movement.js",
 }
+
+# Data records this app depends on but that don't live in any doctype/*.json
+# file: the Workflow States (approval-stage names, not roles) and Workflows
+# for the Transport module doctypes. Exported so `bench migrate` recreates
+# them on any site, instead of relying on the one-off setup_workflow.run
+# scripts having been run there by hand.
+#
+# No Role fixture: every workflow transition and DocPerm here uses System
+# Manager only — no roles/permissions spec was given, so nothing is gated by
+# an invented role. Wire up real roles once you have them.
 
 doc_events = {
     # Month Closing: no submit / cancel in a closed month (Purchase Receipt by default)
@@ -75,40 +95,101 @@ doc_events = {
         "before_validate": "oerp_custom.overrides.month_closing.set_period_closing_defaults",
     },
     "Purchase Order": {
-        # frappe names the doc BEFORE validate on insert, so the series is
-        # fixed in before_insert and only verified (warned) in validate.
         "before_insert": "oerp_custom.overrides.service_naming.before_insert_purchase_order",
         "validate": [
-            "oerp_custom.overrides.purchase_order.validate_contract_scope",
-            # Series follows purchase_type: Service -> PUR-SER, Contract -> PUR-CON.
+            "oerp_custom.doctype_functions.contract_variation_integration.validate_contract_scope",
+            "oerp_custom.overrides.purchase_order.validate_blanket_order_rate",
             "oerp_custom.overrides.service_naming.apply_po_naming",
+            "oerp_custom.overrides.purchase_order.prefix_blanket_order_po_name",
+            "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
         ],
+        "before_submit": [
+            "oerp_custom.overrides.purchase_order.validate_po_date_within_blanket_order",
+            "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
+        ],
+        "before_cancel": [
+            "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
+        ],
+        "on_submit": "oerp_custom.overrides.purchase_order.update_blanket_order_ordered_value",
+        "on_cancel": "oerp_custom.overrides.purchase_order.update_blanket_order_ordered_value",
+        "before_update_after_submit": [
+            "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
+        ],
+        "on_update_after_submit": "oerp_custom.overrides.purchase_order.update_blanket_order_ordered_value",
     },
+
     "Material Request": {
         "before_insert": "oerp_custom.overrides.service_naming.before_insert_material_request",
-        # By Service: SER-MR series, Service Type mandatory, service items only.
-        "validate": "oerp_custom.overrides.service_naming.validate_material_request",
+        "validate": [
+            "oerp_custom.overrides.service_naming.validate_material_request",
+            "oerp_custom.overrides.material_request_contract.validate_mr_contract_type",
+            "oerp_custom.doctype_functions.contract_variation.validate_variation_draft",
+            "oerp_custom.doctype_functions.contract_variation.validate_contract_variation_allowed",
+        ],
+        "before_submit": [
+            "oerp_custom.doctype_functions.contract_variation.before_submit_variation",
+        ],
+        "on_submit": [
+            "oerp_custom.doctype_functions.contract_variation.apply_contract_variation",
+        ],
+        "before_cancel": [
+            "oerp_custom.doctype_functions.contract_variation.validate_variation_cancellation",
+        ],
+        "before_update_after_submit": [
+            "oerp_custom.doctype_functions.contract_variation.protect_submitted_variation",
+        ],
     },
+
     "Stock Entry": {
         "on_submit": "oerp_custom.overrides.stock_entry.create_tool_registry_records",
-        # A chosen Client PO must belong to this Stock Entry's own Cost Center.
         "validate": "oerp_custom.overrides.stock_entry.validate_client_po_cost_center",
     },
+
     "Item": {
         "validate": [
             "oerp_custom.overrides.item.sync_qty_level_to_reorder",
-            # Sub Category must be a child of the item's own Item Group.
             "oerp_custom.overrides.item.validate_item_category",
-        ]
+        ],
     },
+
     "Purchase Receipt": {
-        # Item-level only — see overrides/purchase_receipt.py for why this
-        # doesn't touch the document's own Net Total/Grand Total.
-        "validate": "oerp_custom.overrides.purchase_receipt.sync_net_amount_display",
+        "validate": [
+            "oerp_custom.overrides.purchase_receipt.sync_net_amount_display",
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_procurement_source",
+        ],
+        "before_submit": [
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_procurement_source",
+        ],
     },
+
+    "Purchase Invoice": {
+        "validate": [
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_procurement_source",
+        ],
+        "before_submit": [
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_procurement_source",
+        ],
+    },
+
+    "Request for Quotation": {
+        "validate": [
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_procurement_source",
+        ],
+        "before_submit": [
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_procurement_source",
+        ],
+    },
+
     "Supplier Quotation": {
-        "validate": "oerp_custom.overrides.supplier_quotation.validate_no_duplicate_rfq_quotation",
+        "validate": [
+            "oerp_custom.overrides.supplier_quotation.validate_no_duplicate_rfq_quotation",
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_procurement_source",
+        ],
+        "before_submit": [
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_procurement_source",
+        ],
     },
+
     "Sales Invoice": {
         # A named Sales Contract must belong to this invoice's own Customer.
         "validate": [
@@ -116,37 +197,65 @@ doc_events = {
             "oerp_custom.overrides.sales_contract.validate_invoice_against_contract",
         ],
     },
+
     "Hiring Receipt": {
         "before_insert": "oerp_custom.overrides.workflow_approval_tracking.set_drafted_by",
         "validate": "oerp_custom.overrides.workflow_approval_tracking.track_workflow_approver",
     },
+
     "Asset Movement": {
         # A chosen Asset must belong to this movement's own Hiring Contract.
         "validate": "oerp_custom.overrides.asset_movement.validate_hired_asset_contract",
     },
+
     "Equipment Timesheet": {
         "before_insert": "oerp_custom.overrides.workflow_approval_tracking.set_drafted_by",
         "validate": "oerp_custom.overrides.workflow_approval_tracking.track_workflow_approver",
     },
-    # Blanket Order: made on the server (its overrides / js files are not in this repo yet)
+
     "Blanket Order": {
         "before_insert": "oerp_custom.overrides.blanket_order.before_insert_blanket_order",
         "validate": [
             "oerp_custom.overrides.vendor_contract.validate_blanket_order_link",
             "oerp_custom.overrides.blanket_order.validate_service_type_locked",
+            "oerp_custom.overrides.blanket_order.validate_items_for_service_type",
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_blanket_order",
+        ],
+        "before_submit": [
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_blanket_order",
+        ],
+        "before_cancel": [
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_history_cancellation",
+        ],
+        "before_update_after_submit": [
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_history_update",
+        ],
+    },
+
+    "Vendor Contract": {
+        "validate": [
+            "oerp_custom.overrides.vendor_contract.validate_items_for_service_type",
+            "oerp_custom.overrides.vendor_contract.validate_hiring_fields",
+            "oerp_custom.doctype_functions.contract_variation_integration.before_contract_save",
+            "oerp_custom.doctype_functions.vendor_contract.set_contract_items_vat",
+        ],
+        "before_submit": [
+            "oerp_custom.doctype_functions.contract_variation_integration.before_contract_save",
+        ],
+        "on_submit": [
+            "oerp_custom.doctype_functions.contract_variation_integration.create_blanket_order_on_submit",
+        ],
+        "before_cancel": [
+            "oerp_custom.overrides.vendor_contract.block_cancel_if_purchase_orders",
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_history_cancellation",
+        ],
+        "on_cancel": "oerp_custom.overrides.vendor_contract.cancel_linked_blanket_orders",
+        "before_update_after_submit": [
+            "oerp_custom.doctype_functions.contract_variation_integration.guard_history_update",
         ],
     },
 }
 
-# Data records this app depends on but that don't live in any doctype/*.json
-# file: the Workflow States (approval-stage names, not roles) and Workflows
-# for the Transport module doctypes. Exported so `bench migrate` recreates
-# them on any site, instead of relying on the one-off setup_workflow.run
-# scripts having been run there by hand.
-#
-# No Role fixture: every workflow transition and DocPerm here uses System
-# Manager only — no roles/permissions spec was given, so nothing is gated by
-# an invented role. Wire up real roles once you have them.
 fixtures = [
     {
         "dt": "Workflow State",
@@ -180,12 +289,63 @@ fixtures = [
 
 # A PO raised from a service Material Request arrives already typed as Service,
 # with the Service Type and the PUR-SER series carried across.
+# override_whitelisted_methods = {
+#     "erpnext.stock.doctype.material_request.material_request.make_purchase_order":
+#         "oerp_custom.overrides.service_naming.make_purchase_order",
+#     "erpnext.stock.get_item_details.get_item_details":
+#         "oerp_custom.overrides.get_item_details_patch.get_item_details",
+#     "erpnext.manufacturing.doctype.blanket_order.blanket_order.make_order":
+#         "oerp_custom.overrides.purchase_order.make_purchase_order_from_blanket_order",
+# }
+
 override_whitelisted_methods = {
     "erpnext.stock.doctype.material_request.material_request.make_purchase_order":
-        "oerp_custom.overrides.service_naming.make_purchase_order",
+        "oerp_custom.doctype_functions.contract_variation_integration.make_purchase_order",
+
+    "oerp_custom.overrides.service_naming.make_purchase_order":
+        "oerp_custom.doctype_functions.contract_variation_integration.make_purchase_order",
+
+    "erpnext.stock.doctype.material_request.material_request.make_purchase_order_based_on_supplier":
+        "oerp_custom.doctype_functions.contract_variation_integration.make_purchase_order_based_on_supplier",
+
+    "erpnext.stock.doctype.material_request.material_request.make_request_for_quotation":
+        "oerp_custom.doctype_functions.contract_variation_integration.make_request_for_quotation",
+
+    "erpnext.stock.doctype.material_request.material_request.make_supplier_quotation":
+        "oerp_custom.doctype_functions.contract_variation_integration.make_supplier_quotation",
+
+    "erpnext.stock.doctype.material_request.material_request.update_status":
+        "oerp_custom.doctype_functions.contract_variation_integration.update_material_request_status",
+
+    "oerp_custom.overrides.material_request_contract.make_vendor_contract":
+        "oerp_custom.doctype_functions.contract_variation_integration.make_vendor_contract",
+
+    "oerp_custom.overrides.vendor_contract.make_blanket_order":
+        "oerp_custom.doctype_functions.contract_variation_integration.make_blanket_order",
+
+    "oerp_custom.overrides.vendor_contract.get_vendor_contract_details":
+        "oerp_custom.doctype_functions.contract_variation_integration.get_vendor_contract_details",
+
+    "erpnext.manufacturing.doctype.blanket_order.blanket_order.make_order":
+        "oerp_custom.doctype_functions.contract_variation_integration.make_purchase_order_from_blanket_order",
+
+    "oerp_custom.overrides.purchase_order.make_purchase_order_from_blanket_order":
+        "oerp_custom.doctype_functions.contract_variation_integration.make_purchase_order_from_blanket_order",
+
+    "oerp_custom.queries.get_contract_item_details":
+        "oerp_custom.doctype_functions.contract_variation_queries.get_contract_item_details",
+
+    "oerp_custom.queries.get_contract_item_rate":
+        "oerp_custom.doctype_functions.contract_variation_queries.get_contract_item_rate",
+
+    "erpnext.controllers.accounts_controller.update_child_qty_rate":
+        "oerp_custom.doctype_functions.contract_variation_integration.update_child_qty_rate",
+
     "erpnext.stock.get_item_details.get_item_details":
         "oerp_custom.overrides.get_item_details_patch.get_item_details",
 }
+
+extend_doctype_class = {'Purchase Order': ['oerp_custom.doctype_functions.contract_variation_integration.PurchaseOrderVariationMixin']}
 
 scheduler_events = {
     "daily": [
@@ -403,3 +563,5 @@ scheduler_events = {
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
+
+after_migrate = ['oerp_custom.oerp_custom.custom_dt.contract_variation_fields.sync_contract_variation_fields']

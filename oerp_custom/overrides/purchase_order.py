@@ -1,10 +1,12 @@
 # Copyright (c) 2026, akshay and contributors
 # For license information, please see license.txt
 
-"""Server-side backing for the Vendor Contract link on Purchase Order Item.
+"""Server-side rules for Purchase Order.
 
+Vendor Contract on Purchase Order Item
+--------------------------------------
 The grid query in oerp_custom.queries only shapes the dropdown. Anything that
-does not go through the form — REST API, Data Import, bench console — can still
+does not go through the form (REST API, Data Import, bench console) can still
 write a contract belonging to a different supplier, or one that does not carry
 the row's item, so the same two conditions are re-checked here on validate.
 
@@ -13,19 +15,66 @@ perfectly fine; its row simply keeps a blank contract. The only thing rejected
 is a contract that contradicts the row it sits on.
 
 Where a row leaves the contract blank and exactly one of the supplier's live
-contracts carries that item, it is filled in here — so API-created orders end
+contracts carries that item, it is filled in here, so API-created orders end
 up with the same reference the form would have set.
 
 Batched queries only: two lookups regardless of item row count.
+
+Blanket Order -> Purchase Order
+-------------------------------
+- make_purchase_order_from_blanket_order: carries the Blanket Order's
+  service_type into purchase_type (overrides ERPNext's make_order).
+- get_blanket_order_balances: remaining qty for the full-qty confirmation in
+  public/js/purchase_order.js.
+- validate_blanket_order_rate: rate on Blanket Order rows cannot be changed.
+- prefix_blanket_order_po_name: BLR- in front of the serial number in the
+  PO name, e.g. Supplier-BLR-PUR-ORD-2026-00099-2026-12-01.
+- validate_po_date_within_blanket_order: on submit, the PO Date must fall
+  inside the Blanket Order's From/To dates and the linked Vendor Contract's
+  Start/End dates.
+- Item Tax Template: on rows from a Blanket Order, item_tax_template is the
+  Blanket Order row's custom_item_tax_template, or blank if that is blank.
+  The Item's own default tax template is NOT used for these rows. Applied
+  when the PO is mapped and again on every save (PurchaseOrderBlanketOrderMixin,
+  registered via extend_doctype_class), before ERPNext computes the totals.
+- update_blanket_order_ordered_value: on submit, cancel and Update Items,
+  Blanket Order Item.custom_ordered_value = sum of net_amount of submitted PO
+  rows against that Blanket Order + item (the value twin of ERPNext's ordered_qty).
 """
 
+import json
+import re
+
 import frappe
+from erpnext.manufacturing.doctype.blanket_order.blanket_order import (
+	make_order as _erpnext_make_order,
+)
 from frappe import _
+from frappe.utils import flt, formatdate, getdate
 
 from oerp_custom.queries import _live_contracts_for
 
 # Fieldname of the Link (to Vendor Contract) custom field on Purchase Order Item.
 CONTRACT_FIELD = "custom_vendor_contract"
+
+# Blanket Order service_type -> Purchase Order purchase_type.
+# Keep in sync with BO_TO_PO_TYPE in public/js/purchase_order.js
+BO_TO_PO_TYPE = {
+	"Material": "Material",
+	"Service": "Service",
+	"Hiring": "Hiring",
+	"Assets": "Assets",
+}
+
+# A PO made from a Blanket Order gets this in front of its serial number.
+BLANKET_ORDER_PREFIX = "BLR-"
+# Serial part of a PO name, e.g. PUR-ORD-2026-00099 / PUR-SER-2026-0012 / PUR-CON-2026-0003
+PO_SERIAL_RE = re.compile(r"PUR-(?:ORD|SER|CON)-\d{4}-\d+")
+
+
+# ---------------------------------------------------------------------------
+# Vendor Contract
+# ---------------------------------------------------------------------------
 
 
 def validate_contract_scope(doc, method=None):
@@ -34,7 +83,7 @@ def validate_contract_scope(doc, method=None):
 		return
 
 	if not doc.supplier:
-		# Nothing to match against — drop stale links rather than leave a
+		# Nothing to match against - drop stale links rather than leave a
 		# contract pointing at a supplier this order no longer names.
 		for row in rows:
 			row.set(CONTRACT_FIELD, None)
@@ -100,7 +149,7 @@ def _apply_contracts(doc, rows, by_item):
 					)
 				)
 		elif len(eligible) == 1:
-			# Only one live contract covers this item — no reason to make
+			# Only one live contract covers this item - no reason to make
 			# anyone pick it by hand.
 			row.set(CONTRACT_FIELD, eligible[0])
 
@@ -112,3 +161,272 @@ def _apply_contracts(doc, rows, by_item):
 			),
 			title=_("Contract Mismatch"),
 		)
+
+
+# ---------------------------------------------------------------------------
+# Blanket Order
+# ---------------------------------------------------------------------------
+
+
+@frappe.whitelist()
+def make_purchase_order_from_blanket_order(source_name):
+	"""Blanket Order > Create > Purchase Order: carry service_type into purchase_type."""
+	target = _erpnext_make_order(source_name)
+
+	if target.doctype == "Purchase Order":
+		service_type = frappe.db.get_value("Blanket Order", source_name, "custom_service_type")
+		purchase_type = BO_TO_PO_TYPE.get(service_type)
+		if purchase_type and purchase_type in _purchase_type_options():
+			target.purchase_type = purchase_type
+
+		# VAT per item as on the Blanket Order, not the Item's default.
+		if apply_blanket_order_item_tax(target):
+			target.calculate_taxes_and_totals()
+
+	return target
+
+
+def _purchase_type_options():
+	df = frappe.get_meta("Purchase Order").get_field("purchase_type")
+	return (df.options or "").split("\n") if df else []
+
+
+@frappe.whitelist()
+def get_blanket_order_balances(blanket_orders):
+	"""Qty and ordered_qty per item, for the full-qty confirmation on the PO form."""
+	blanket_orders = list(set(frappe.parse_json(blanket_orders) or []))
+	for bo in blanket_orders:
+		frappe.has_permission("Blanket Order", "read", bo, throw=True)
+
+	if not blanket_orders:
+		return []
+
+	return frappe.get_all(
+		"Blanket Order Item",
+		filters={"parent": ["in", blanket_orders], "parenttype": "Blanket Order"},
+		fields=["parent", "item_code", "qty", "ordered_qty"],
+	)
+
+
+def validate_blanket_order_rate(doc, method=None):
+	"""Rate on Blanket Order rows is fixed; the form locks it, this covers API/import."""
+	changed = []
+	for row in doc.get("items") or []:
+		if not row.get("blanket_order") or row.get("blanket_order_rate") is None:
+			continue
+		precision = row.precision("rate")
+		if flt(row.rate, precision) != flt(row.blanket_order_rate, precision):
+			changed.append(
+				_("Row {0}: {1} rate {2} differs from Blanket Order {3} rate {4}").format(
+					row.idx, row.item_code, row.rate, row.blanket_order, row.blanket_order_rate
+				)
+			)
+
+	if changed:
+		frappe.throw("<br>".join(changed), title=_("Blanket Order Rate Locked"))
+
+
+def prefix_blanket_order_po_name(doc, method=None):
+	"""PO from a Blanket Order: put BLR- in front of the serial number in its name.
+
+	Runs in validate on insert: the name is already set, nothing is in the DB yet.
+	Supplier-PUR-ORD-2026-00099-2026-12-01 -> Supplier-BLR-PUR-ORD-2026-00099-2026-12-01
+	"""
+	if not doc.flags.in_insert:
+		return
+	if not any(row.get("blanket_order") for row in doc.get("items") or []):
+		return
+	if BLANKET_ORDER_PREFIX + "PUR-" in doc.name:
+		return  # already prefixed
+
+	match = PO_SERIAL_RE.search(doc.name)
+	if match:
+		doc.name = doc.name[: match.start()] + BLANKET_ORDER_PREFIX + doc.name[match.start():]
+	else:
+		# Name has no recognisable serial; still mark it as a Blanket Order PO.
+		doc.name = BLANKET_ORDER_PREFIX + doc.name
+
+	doc.set_parent_in_children()  # item rows must point at the new name
+
+
+def validate_po_date_within_blanket_order(doc, method=None):
+	"""before_submit: PO Date must be inside every linked Blanket Order's period
+	and, where the Blanket Order has a Vendor Contract, inside the contract period.
+	Drafts can still be saved with any date; only submit is blocked."""
+	blanket_orders = sorted(
+		{row.blanket_order for row in doc.get("items") or [] if row.get("blanket_order")}
+	)
+	if not blanket_orders:
+		return
+
+	po_date = getdate(doc.transaction_date)
+	errors = []
+
+	for bo_name in blanket_orders:
+		bo = frappe.db.get_value(
+			"Blanket Order", bo_name, ["from_date", "to_date", "custom_vendor_contract"], as_dict=True
+		)
+		if not bo:
+			continue
+
+		periods = [(_("Blanket Order {0}").format(bo_name), bo.from_date, bo.to_date)]
+
+		if bo.custom_vendor_contract:
+			vc = frappe.db.get_value(
+				"Vendor Contract",
+				bo.custom_vendor_contract,
+				["contract_start_date", "contract_end_date"],
+				as_dict=True,
+			)
+			if vc:
+				periods.append(
+					(
+						_("Vendor Contract {0}").format(bo.custom_vendor_contract),
+						vc.contract_start_date,
+						vc.contract_end_date,
+					)
+				)
+
+		for label, start, end in periods:
+			if (start and po_date < getdate(start)) or (end and po_date > getdate(end)):
+				errors.append(
+					_("{0}: {1} to {2}").format(
+						label,
+						formatdate(start) if start else "-",
+						formatdate(end) if end else "-",
+					)
+				)
+
+	if errors:
+		frappe.throw(
+			_("PO Date {0} is outside the allowed period:").format(frappe.bold(formatdate(po_date)))
+			+ "<br>"
+			+ "<br>".join(errors),
+			title=_("PO Date Out of Range"),
+		)
+
+
+# ---------------------------------------------------------------------------
+# Item Tax Template from the Blanket Order
+# ---------------------------------------------------------------------------
+
+
+def _item_tax_rate_json(item_tax_template):
+	"""Same shape ERPNext stores in item_tax_rate: {"account": rate, ...}."""
+	if not item_tax_template:
+		return "{}"
+	rows = frappe.get_all(
+		"Item Tax Template Detail",
+		filters={"parent": item_tax_template, "parenttype": "Item Tax Template"},
+		fields=["tax_type", "tax_rate"],
+	)
+	return json.dumps({r.tax_type: r.tax_rate for r in rows if r.tax_type})
+
+
+def apply_blanket_order_item_tax(doc):
+	"""Rows from a Blanket Order take that row's custom_item_tax_template (or none).
+
+	Returns True when a row changed, so the caller can recompute totals.
+	"""
+	rows = [r for r in doc.get("items") or [] if r.get("blanket_order") and r.get("item_code")]
+	if not rows:
+		return False
+
+	bo_rows = frappe.get_all(
+		"Blanket Order Item",
+		filters={
+			"parent": ["in", list({r.blanket_order for r in rows})],
+			"parenttype": "Blanket Order",
+		},
+		fields=["parent", "item_code", "custom_item_tax_template"],
+	)
+	wanted_by_key = {
+		(b.parent, b.item_code): (b.custom_item_tax_template or None) for b in bo_rows
+	}
+
+	rate_cache = {}
+	changed = False
+	for row in rows:
+		key = (row.blanket_order, row.item_code)
+		if key not in wanted_by_key:
+			continue  # item not on that Blanket Order; ERPNext validates that
+
+		wanted = wanted_by_key[key]
+		if wanted not in rate_cache:
+			rate_cache[wanted] = _item_tax_rate_json(wanted)
+		wanted_rate = rate_cache[wanted]
+
+		if (row.get("item_tax_template") or None) != wanted or (row.get("item_tax_rate") or "{}") != wanted_rate:
+			row.item_tax_template = wanted
+			row.item_tax_rate = wanted_rate
+			changed = True
+
+	return changed
+
+
+class PurchaseOrderBlanketOrderMixin:
+	"""Registered in hooks.py via extend_doctype_class for Purchase Order.
+
+	ERPNext's set_missing_item_details (run on every save, before totals) fills
+	a blank item_tax_template from the Item's defaults and always rewrites
+	item_tax_rate. Re-apply the Blanket Order's template right after it, so
+	the totals ERPNext computes next already use the right VAT.
+	"""
+
+	def set_missing_item_details(self, for_validate=False):
+		super().set_missing_item_details(for_validate)
+		apply_blanket_order_item_tax(self)
+
+
+# ---------------------------------------------------------------------------
+# Blanket Order Item.custom_ordered_value
+# ---------------------------------------------------------------------------
+
+
+def update_blanket_order_ordered_value(doc, method=None):
+	"""on_submit / on_cancel / on_update_after_submit of Purchase Order.
+
+	Recomputes from all submitted POs (not += / -=), so submit, cancel, amend
+	and "Update Items" (rate/qty changed, rows added or removed) all end up
+	correct, and re-running it is harmless.
+	"""
+	blanket_orders = {r.blanket_order for r in doc.get("items") or [] if r.get("blanket_order")}
+
+	# Rows removed through "Update Items" are no longer in doc.items.
+	before = doc.get_doc_before_save()
+	if before:
+		blanket_orders |= {r.blanket_order for r in before.get("items") or [] if r.get("blanket_order")}
+
+	if blanket_orders:
+		recompute_blanket_order_ordered_value(blanket_orders)
+
+
+def recompute_blanket_order_ordered_value(blanket_orders):
+	blanket_orders = list(blanket_orders)
+
+	totals = frappe.db.sql(
+		"""
+		select poi.blanket_order, poi.item_code, sum(poi.net_amount) as ordered_value
+		from `tabPurchase Order Item` poi
+		inner join `tabPurchase Order` po on po.name = poi.parent
+		where po.docstatus = 1
+			and poi.blanket_order in %(blanket_orders)s
+		group by poi.blanket_order, poi.item_code
+		""",
+		{"blanket_orders": blanket_orders},
+		as_dict=True,
+	)
+	value_by_key = {(t.blanket_order, t.item_code): flt(t.ordered_value) for t in totals}
+
+	bo_rows = frappe.get_all(
+		"Blanket Order Item",
+		filters={"parent": ["in", blanket_orders], "parenttype": "Blanket Order"},
+		fields=["name", "parent", "item_code", "custom_ordered_value"],
+	)
+	for row in bo_rows:
+		value = value_by_key.get((row.parent, row.item_code), 0.0)
+		if flt(row.custom_ordered_value) != value:
+			# Blanket Order is submitted; write the child row directly.
+			frappe.db.set_value(
+				"Blanket Order Item", row.name, "custom_ordered_value", value, update_modified=False
+			)

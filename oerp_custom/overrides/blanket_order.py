@@ -1,0 +1,94 @@
+# Copyright (c) 2026, akshay and contributors
+# For license information, please see license.txt
+
+"""Blanket Order: naming series by Service Type.
+
+Custom Fields on Blanket Order (Customize Form):
+    custom_vendor_contract  Link -> Vendor Contract
+    custom_service_type     Select: Material / Service / Hiring / Assets
+
+Series:
+    Material -> BLR-MAT-.YYYY.-.#####
+    Service  -> BLR-SER-.YYYY.-.#####
+    Hiring   -> BLR-HIR-.YYYY.-.#####
+    Assets   -> BLR-AST-.YYYY.-.#####
+    blank    -> BLR-OTH-.YYYY.-.#####
+"""
+
+import frappe
+from frappe import _
+
+# Keep in sync with public/js/blanket_order.js
+SERVICE_TYPE_FIELD = "custom_service_type"
+
+# Keep in sync with BO_SERIES in public/js/blanket_order.js
+BLANKET_ORDER_SERIES = {
+	"Material": "BLR-MAT-.YYYY.-.#####",
+	"Service": "BLR-SER-.YYYY.-.#####",
+	"Hiring": "BLR-HIR-.YYYY.-.#####",
+	"Assets": "BLR-AST-.YYYY.-.#####",
+}
+DEFAULT_SERIES = "BLR-OTH-.YYYY.-.#####"
+
+HIRING_ITEM_GROUP = "Vehicle/Equipment Hiring"
+
+
+def before_insert_blanket_order(doc, method=None):
+	# Frappe names the doc right after before_insert, so set the series here.
+	doc.naming_series = BLANKET_ORDER_SERIES.get(doc.get(SERVICE_TYPE_FIELD), DEFAULT_SERIES)
+
+
+def validate_service_type_locked(doc, method=None):
+	# The name is fixed at insert; changing Service Type later would mismatch it.
+	if not doc.is_new() and doc.has_value_changed(SERVICE_TYPE_FIELD):
+		frappe.throw(
+			_("Service Type cannot be changed after saving. It decides the series ({0}).").format(
+				doc.name
+			)
+		)
+
+def items_not_allowed(service_type, item_codes):
+	"""{item_code: reason} for items the Service Type rule rejects."""
+	item_codes = list({i for i in item_codes if i})
+	if not service_type or not item_codes:
+		return {}
+
+	items = frappe.get_all(
+		"Item",
+		filters={"name": ["in", item_codes]},
+		fields=["name", "is_stock_item", "item_group"],
+	)
+
+	hiring_groups = set()
+	if service_type == "Hiring":
+		hiring_groups = set(frappe.db.get_descendants("Item Group", HIRING_ITEM_GROUP) or [])
+		hiring_groups.add(HIRING_ITEM_GROUP)
+
+	bad = {}
+	for item in items:
+		if service_type == "Material" and not item.is_stock_item:
+			bad[item.name] = _("not a stock item (Maintain Stock is off)")
+		elif service_type == "Service" and item.is_stock_item:
+			bad[item.name] = _("is a stock item (Maintain Stock is on)")
+		elif service_type == "Hiring" and item.item_group not in hiring_groups:
+			bad[item.name] = _("not in item group {0}").format(HIRING_ITEM_GROUP)
+	return bad
+
+
+def validate_items_for_service_type(doc, method=None):
+	"""Same rule as the item dropdown; covers API, import and changed Service Type."""
+	rows = doc.get("items") or []
+	bad = items_not_allowed(doc.get("service_type"), [r.item_code for r in rows])
+	if not bad:
+		return
+
+	lines = [
+		_("Row {0}: {1} - {2}").format(r.idx, r.item_code, bad[r.item_code])
+		for r in rows
+		if r.item_code in bad
+	]
+	frappe.throw(
+		_("These items are not allowed for Service Type {0}:").format(frappe.bold(doc.service_type))
+		+ "<br>" + "<br>".join(lines),
+		title=_("Item Not Allowed"),
+	)

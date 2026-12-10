@@ -10,20 +10,26 @@
   "section_break_u5qq",
   "amended_from",
   "naming_series",
+  "company",
   "vendor",
   "vendor_name",
   "payment_term",
+  "service_type",
   "type_of_service",
+  "material_request",
   "column_break_t51k",
   "contract_no",
   "contract_title",
   "contract_start_date",
   "contract_end_date",
   "contract_value",
+  "custom_variation_allowed",
+  "vat_applicable",
+  "column_break_kmkz",
+  "cost_center",
   "total_operational_hours",
   "ot_rate",
   "deduction_rate",
-  "column_break_kmkz",
   "items_section",
   "vendor_contract_items_table",
   "section_break_cqlh",
@@ -54,6 +60,15 @@
    "options": "SUP-CONT-.YYYY.-.#####"
   },
   {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Company",
+   "options": "Company",
+   "remember_last_selected_value": 1,
+   "reqd": 1
+  },
+  {
    "fieldname": "vendor",
    "fieldtype": "Link",
    "label": "Vendor",
@@ -72,9 +87,27 @@
    "options": "Payment Term"
   },
   {
+   "depends_on": "eval:doc.service_type == \"Service\"",
+   "fetch_from": "material_request.custom_service_type",
+   "fetch_if_empty": 1,
    "fieldname": "type_of_service",
    "fieldtype": "Data",
-   "label": "Type of Service"
+   "label": "Type of Service",
+   "read_only": 1
+  },
+  {
+   "fieldname": "service_type",
+   "fieldtype": "Select",
+   "label": "Contract Type",
+   "options": "\nMaterial\nService\nHiring\nAssets"
+  },
+  {
+   "fieldname": "material_request",
+   "fieldtype": "Link",
+   "label": "Material Request",
+   "no_copy": 1,
+   "options": "Material Request",
+   "search_index": 1
   },
   {
    "fieldname": "column_break_t51k",
@@ -103,26 +136,36 @@
   {
    "fieldname": "contract_value",
    "fieldtype": "Float",
-   "label": "Contract Value"
+   "label": "Contract Value",
+   "read_only": 1
   },
   {
+   "fieldname": "column_break_kmkz",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.service_type=='Hiring'",
+   "fieldname": "cost_center",
+   "fieldtype": "Link",
+   "label": "Cost Center",
+   "options": "Cost Center"
+  },
+  {
+   "depends_on": "eval:doc.service_type=='Hiring'",
    "fieldname": "total_operational_hours",
    "fieldtype": "Float",
    "label": "Total Operational Hours"
   },
   {
-   "fieldname": "ot_rate",
-   "fieldtype": "Currency",
-   "label": "OT Rate"
+   "fieldname": "items_section",
+   "fieldtype": "Section Break",
+   "label": "Items"
   },
   {
-   "fieldname": "deduction_rate",
-   "fieldtype": "Currency",
-   "label": "Deduction Rate"
-  },
-  {
-   "fieldname": "column_break_kmkz",
-   "fieldtype": "Column Break"
+   "fieldname": "vendor_contract_items_table",
+   "fieldtype": "Table",
+   "label": "Vendor Contract Items Table",
+   "options": "Vendor Contract Items Table"
   },
   {
    "fieldname": "section_break_cqlh",
@@ -144,22 +187,40 @@
    "label": "Remarks"
   },
   {
-   "fieldname": "items_section",
-   "fieldtype": "Section Break",
-   "label": "Items"
+   "allow_on_submit": 1,
+   "default": "0",
+   "fieldname": "custom_variation_allowed",
+   "fieldtype": "Check",
+   "label": "Variation Allowed?"
   },
   {
-   "fieldname": "vendor_contract_items_table",
-   "fieldtype": "Table",
-   "label": "Vendor Contract Items Table",
-   "options": "Vendor Contract Items Table"
+   "default": "0",
+   "fieldname": "vat_applicable",
+   "fieldtype": "Check",
+   "label": "VAT Applicable?"
+  },
+  {
+   "fieldname": "ot_rate",
+   "fieldtype": "Currency",
+   "label": "OT Rate"
+  },
+  {
+   "fieldname": "deduction_rate",
+   "fieldtype": "Currency",
+   "label": "Deduction Rate"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
- "links": [],
- "modified": "2026-08-18 15:39:24.384539",
+ "links": [
+  {
+   "group": "Purchasing",
+   "link_doctype": "Blanket Order",
+   "link_fieldname": "custom_vendor_contract"
+  }
+ ],
+ "modified": "2026-12-08 13:47:24.764912",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Vendor Contract",

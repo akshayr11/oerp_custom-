@@ -12,26 +12,33 @@
   "item_name",
   "item_description",
   "uom",
-  "vehicle_number",
+  "qty",
   "frequency",
   "rate",
-  "currency"
+  "currency",
+  "item_tax_template",
+  "reg_no"
  ],
  "fields": [
   {
    "fieldname": "section_break_cbvg",
-   "fieldtype": "Section Break"
+   "fieldtype": "Section Break",
+   "label": "Item Tax Template"
   },
   {
+   "columns": 2,
    "fieldname": "item",
    "fieldtype": "Link",
+   "in_list_view": 1,
    "label": "Item",
    "options": "Item"
   },
   {
+   "columns": 2,
    "fetch_from": "item.item_name",
    "fieldname": "item_name",
    "fieldtype": "Data",
+   "in_list_view": 1,
    "label": "Item Name"
   },
   {
@@ -41,15 +48,19 @@
    "label": "Item Description"
   },
   {
+   "columns": 1,
    "fetch_from": "item.stock_uom",
    "fieldname": "uom",
    "fieldtype": "Data",
+   "in_list_view": 1,
    "label": "UOM"
   },
   {
-   "fieldname": "vehicle_number",
-   "fieldtype": "Data",
-   "label": "Vehicle Reg. No."
+   "columns": 1,
+   "fieldname": "qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Qty"
   },
   {
    "fieldname": "frequency",
@@ -58,8 +69,10 @@
    "options": "\nHourly\nDaily\nMonthly\nYearly"
   },
   {
+   "columns": 1,
    "fieldname": "rate",
    "fieldtype": "Float",
+   "in_list_view": 1,
    "label": "Rate"
   },
   {
@@ -67,13 +80,29 @@
    "fieldtype": "Link",
    "label": "Currency",
    "options": "Currency"
+  },
+  {
+   "columns": 2,
+   "fieldname": "item_tax_template",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Item Tax Template",
+   "options": "Item Tax Template"
+  },
+  {
+   "columns": 1,
+   "fieldname": "reg_no",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Reg No",
+   "mandatory_depends_on": "eval:parent.service_type=='Hiring'"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-08-18 15:36:40.112598",
+ "modified": "2026-12-04 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Vendor Contract Items Table",
