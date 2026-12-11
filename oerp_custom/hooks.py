@@ -162,6 +162,11 @@ doc_events = {
         ],
     },
 
+    "Payment Entry": {
+        "before_insert": "oerp_custom.overrides.payment_entry.before_insert_payment_entry",
+        "validate": "oerp_custom.overrides.payment_entry.validate_payment_type_locked",
+    },
+
     "Purchase Invoice": {
         "validate": [
             "oerp_custom.doctype_functions.contract_variation_integration.guard_procurement_source",
