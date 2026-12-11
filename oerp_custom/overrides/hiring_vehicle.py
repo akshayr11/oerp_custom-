@@ -28,12 +28,37 @@ def unit_label(equipment_name, equipment, vehicle_number):
 	return f"{label} ({vehicle_number})" if vehicle_number else label
 
 
+# A blank billing Frequency on a contract item follows its UOM -- otherwise it fell back to
+# Daily, and a per-Month rate got multiplied by the days worked (780/month x 28 days = 21,840).
+UOM_FREQUENCY = (("month", "Monthly"), ("day", "Daily"), ("hour", "Hourly"), ("hr", "Hourly"), ("year", "Yearly"), ("annum", "Yearly"))
+
+
+def effective_frequency(frequency, uom):
+	"""The contract item's Frequency, else the one its UOM implies (Month -> Monthly, Day -> Daily,
+	Hour -> Hourly, Year -> Yearly), else blank (callers keep their own default)."""
+	if frequency:
+		return frequency
+	uom = (uom or "").strip().lower()
+	for prefix, value in UOM_FREQUENCY:
+		if uom.startswith(prefix):
+			return value
+	return frequency
+
+
+def _with_effective_frequency(rows):
+	for row in rows:
+		row.frequency = effective_frequency(row.get("frequency"), row.get("uom"))
+	return rows
+
+
 def get_contract_units(hiring_contract):
-	return frappe.get_all(
-		"Hiring Contract Item",
-		filters={"parent": hiring_contract, "parenttype": "Hiring Contract"},
-		fields=["name", "equipment", "equipment_name", "vehicle_number", "uom", "frequency", "rate", "qty"],
-		order_by="idx asc",
+	return _with_effective_frequency(
+		frappe.get_all(
+			"Hiring Contract Item",
+			filters={"parent": hiring_contract, "parenttype": "Hiring Contract"},
+			fields=["name", "equipment", "equipment_name", "vehicle_number", "uom", "frequency", "rate", "qty"],
+			order_by="idx asc",
+		)
 	)
 
 
@@ -83,14 +108,16 @@ def get_po_contract_units(purchase_order):
 		if not row.custom_vendor_contract:
 			continue
 		if row.custom_vendor_contract not in contract_items_cache:
-			contract_items_cache[row.custom_vendor_contract] = [
-				frappe._dict({**c, "equipment": c.item, "vehicle_number": c.pop("reg_no")})
-				for c in frappe.get_all(
-					"Vendor Contract Items Table",
-					filters={"parent": row.custom_vendor_contract, "parenttype": "Vendor Contract"},
-					fields=["item", "rate", "uom", "frequency", "reg_no"],
-				)
-			]
+			contract_items_cache[row.custom_vendor_contract] = _with_effective_frequency(
+				[
+					frappe._dict({**c, "equipment": c.item, "vehicle_number": c.pop("reg_no")})
+					for c in frappe.get_all(
+						"Vendor Contract Items Table",
+						filters={"parent": row.custom_vendor_contract, "parenttype": "Vendor Contract"},
+						fields=["item", "rate", "uom", "frequency", "reg_no"],
+					)
+				]
+			)
 		candidates = [c for c in contract_items_cache[row.custom_vendor_contract] if c.item == row.item_code]
 
 		vehicle_number = row.custom_reg_no or _vehicle_from_description(row.description, row.item_name)
