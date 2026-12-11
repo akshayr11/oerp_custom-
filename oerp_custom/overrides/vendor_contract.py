@@ -378,9 +378,6 @@ def make_reg_no_fields():
 	Also drops Blanket Order's stale "custom_service_type" field if present -- its
 	first name, before the Purchase Order field-name collision below was found.
 	"""
-	if frappe.db.exists("Custom Field", "Blanket Order-custom_service_type"):
-		frappe.delete_doc("Custom Field", "Blanket Order-custom_service_type", ignore_permissions=True)
-
 	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 	create_custom_fields(
@@ -440,7 +437,32 @@ def make_reg_no_fields():
 		},
 		update=True,
 	)
+
+	# The stale custom_service_type: its values move to custom_contract_service_type first.
+	if frappe.db.exists("Custom Field", "Blanket Order-custom_service_type"):
+		if frappe.db.has_column("Blanket Order", "custom_service_type"):
+			frappe.db.sql(
+				f"""update `tabBlanket Order` set `{BO_SERVICE_TYPE_FIELD}` = custom_service_type
+				where ifnull(`{BO_SERVICE_TYPE_FIELD}`, '') = '' and ifnull(custom_service_type, '') != ''"""
+			)
+		frappe.delete_doc("Custom Field", "Blanket Order-custom_service_type", ignore_permissions=True)
+
+	# Blank Service Type on a Blanket Order linked to a Vendor Contract: the contract's own.
+	frappe.db.sql(
+		f"""update `tabBlanket Order` bo
+		inner join `tabVendor Contract` vc on vc.name = bo.`{BO_VENDOR_CONTRACT_FIELD}`
+		set bo.`{BO_SERVICE_TYPE_FIELD}` = vc.service_type
+		where ifnull(bo.`{BO_SERVICE_TYPE_FIELD}`, '') = '' and ifnull(vc.service_type, '') != ''"""
+	)
 	print("Blanket Order / Blanket Order Item / Purchase Order Item custom fields: done")
+
+
+def ensure_blanket_order_fields():
+	"""after_migrate: make_reg_no_fields was a one-off to run by hand, so a site that never ran it
+	(e.g. the server) had no Blanket Order Vendor Contract / Service Type columns at all and the
+	whole Vendor Contract -> Blanket Order -> PO -> Equipment Timesheet / Hiring Receipt flow
+	silently didn't connect. Safe to run on every migrate (update=True, backfills only blanks)."""
+	make_reg_no_fields()
 
 
 def set_contract_value(doc, method=None):

@@ -4,7 +4,7 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import cint
+from frappe.utils import cint, cstr
 
 from oerp_custom.overrides.month_closing import CLOSABLE_DOCTYPES, clear_cache, get_month_dates
 
@@ -57,9 +57,9 @@ class MonthClosing(Document):
 
 	def validate_locked(self):
 		"""Once Locked is checked and saved, the document is frozen: nobody can
-		change anything, including the Transaction Closing role -- the one thing
-		that role alone may still do is uncheck Locked itself, in a save that
-		touches nothing else. Enforced here (not just permlevel) because it has
+		change anything, including the Transaction Closing role -- that role alone
+		may still uncheck Locked and edit Remarks; every other field stays as it
+		was. Enforced here (not just permlevel) because it has
 		to key off the document's own current value, not a fixed per-field
 		permission.
 		"""
@@ -79,13 +79,15 @@ class MonthClosing(Document):
 				title=_("Locked"),
 			)
 
-		other_fields = ("company", "month", "year", "disabled", "exempted_role", "remarks")
-		sig = lambda rows: sorted((row.document_type, cint(row.closed)) for row in rows)
-		if any(self.get(f) != before.get(f) for f in other_fields) or sig(self.closed_documents) != sig(
-			before.closed_documents
-		):
+		# cstr: the form sends "" for an empty Remarks / Exempted Role where the saved doc has None
+		# Remarks stays editable for this role (e.g. the reason for unlocking)
+		other_fields = ("company", "month", "year", "disabled", "exempted_role")
+		sig = lambda rows: sorted((cstr(row.document_type), cint(row.closed)) for row in rows)
+		if any(cstr(self.get(f)).strip() != cstr(before.get(f)).strip() for f in other_fields) or sig(
+			self.closed_documents
+		) != sig(before.closed_documents):
 			frappe.throw(
-				_("{0} is locked. Uncheck Lock before making any other change.").format(desk_link),
+				_("{0} is locked. Only Lock and Remarks can be changed; uncheck Lock and save before changing anything else.").format(desk_link),
 				title=_("Locked"),
 			)
 

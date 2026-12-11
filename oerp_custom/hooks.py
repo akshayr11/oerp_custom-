@@ -576,4 +576,7 @@ override_doctype_dashboards = {
 # ignore_translatable_strings_from = []
 
 
-after_migrate = ['oerp_custom.oerp_custom.custom_dt.contract_variation_fields.sync_contract_variation_fields']
+after_migrate = [
+    'oerp_custom.oerp_custom.custom_dt.contract_variation_fields.sync_contract_variation_fields',
+    'oerp_custom.overrides.vendor_contract.ensure_blanket_order_fields',
+]

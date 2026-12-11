@@ -8,15 +8,7 @@ const MONTHS = [
 
 frappe.ui.form.on("Month Closing", {
 	refresh(frm) {
-		if (frm.is_new() || !frm.doc.locked) return;
-
-		frm.disable_form();
-
-		if (frappe.user.has_role("Transaction Closing")) {
-			// the one thing this role may still do: uncheck Lock
-			frm.set_df_property("locked", "read_only", 0);
-			frm.enable_save();
-		}
+		apply_lock(frm);
 	},
 
 	onload(frm) {
@@ -57,6 +49,34 @@ frappe.ui.form.on("Month Closing", {
 	month: (frm) => set_dates(frm),
 	year: (frm) => set_dates(frm),
 });
+
+// A saved, Locked Month Closing: every field read-only; the Transaction Closing role may still
+// uncheck Lock and edit Remarks (and save). Not frm.disable_form(): that also strips the form's write
+// permission (frm.set_read_only), so Lock could never be unchecked even for that role.
+// The server enforces the same (MonthClosing.validate_locked).
+function apply_lock(frm) {
+	if (!frm._lock_original_ro) {
+		frm._lock_original_ro = {};
+		frm.fields.forEach((f) => (frm._lock_original_ro[f.df.fieldname] = f.df.read_only || 0));
+	}
+	const locked = !frm.is_new() && !!frm.doc.locked;
+	const can_unlock = frappe.user.has_role("Transaction Closing");
+
+	Object.entries(frm._lock_original_ro).forEach(([fieldname, original]) => {
+		let read_only = locked ? 1 : original;
+		if (["locked", "remarks"].includes(fieldname) && locked && can_unlock) read_only = 0;
+		frm.set_df_property(fieldname, "read_only", read_only);
+	});
+
+	if (locked && !can_unlock) {
+		frm.disable_save();
+		frm.set_intro(__("This month is locked. Only the Transaction Closing role can unlock it."), "orange");
+	} else if (locked) {
+		frm.set_intro(__("This month is locked. You can uncheck Lock and edit Remarks; everything else stays as it is."), "orange");
+	} else {
+		frm.set_intro("");
+	}
+}
 
 function set_dates(frm) {
 	const m = MONTHS.indexOf(frm.doc.month);
