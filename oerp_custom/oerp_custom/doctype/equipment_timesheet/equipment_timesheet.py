@@ -143,7 +143,6 @@ class EquipmentTimesheet(Document):
 			day_total = sum(flt(row.get(f)) for f in active_day_fields)
 			unit = units_by_key.get(unit_key(row.equipment, row.vehicle_number))
 			threshold = flt(unit.get("total_operational_hours")) if unit else 0
-			is_monthly = bool(unit) and unit.get("frequency") == "Monthly"
 
 			if row.status in NOT_BILLABLE_STATUSES:
 				row.normal_hours = 0
@@ -163,7 +162,9 @@ class EquipmentTimesheet(Document):
 						deficit += max(0, threshold - value)
 					row.normal_hours = normal
 					row.overtime_hours = overtime
-					row.breakdown_hours = deficit if is_monthly else 0
+					# Shortfall below the daily operational hours, for every billing frequency
+					# (blank / Daily / Hourly too, not only Monthly).
+					row.breakdown_hours = deficit
 				else:
 					# No cap configured on the contract — nothing to compare
 					# against, so all hours count as normal.

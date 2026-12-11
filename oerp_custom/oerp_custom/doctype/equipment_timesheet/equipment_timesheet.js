@@ -297,10 +297,9 @@ function recalculate_row(frm, cdt, cdn) {
 			});
 			row.normal_hours = normal;
 			row.overtime_hours = overtime;
-			// Breakdown as a deficit-from-threshold only applies to
-			// Monthly-billed contract items — everything else keeps 0,
-			// same as before.
-			row.breakdown_hours = is_monthly ? deficit : 0;
+			// Shortfall below the daily operational hours, for every billing
+			// frequency (blank / Daily / Hourly too, not only Monthly).
+			row.breakdown_hours = deficit;
 		} else {
 			row.normal_hours = day_total;
 			row.overtime_hours = 0;
