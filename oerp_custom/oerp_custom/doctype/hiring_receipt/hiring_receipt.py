@@ -51,10 +51,17 @@ class HiringReceipt(Document):
 		"""
 		for row in self.get("timesheets") or []:
 			if row.billing_frequency == "Monthly":
-				# Normal running is billed at the derived hourly rate;
-				# Overtime is billed separately below, at its own rate —
-				# so Amount here is Normal Hours only, not Normal + OT.
-				row.amount = flt(row.normal_hours) * flt(row.rate)
+				if row.uom != "Month":
+					# saved under the old hours-based Monthly model -- its Quantity is hours
+					frappe.throw(
+						_("Row {0}: {1} was fetched with the old Monthly calculation. Remove the row and use Get Items From > Timesheets again.").format(
+							row.idx, frappe.bold(row.equipment_description or row.equipment)
+						),
+						title=_("Fetch Timesheets Again"),
+					)
+				# full monthly rate for the share of the month on hire; short hours come
+				# off once below, as Breakdown Hours x Deduction Rate
+				row.amount = flt(row.monthly_rate) * flt(row.quantity)
 			else:
 				row.amount = flt(row.quantity) * flt(row.rate)
 

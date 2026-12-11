@@ -137,7 +137,7 @@
    "fieldtype": "Float",
    "in_list_view": 1,
    "label": "Quantity",
-   "precision": "4",
+   "precision": "6",
    "read_only": 1
   },
   {
@@ -226,5 +226,5 @@
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
- "modified": "2026-12-11 12:00:00.000000"
+ "modified": "2026-12-11 18:00:00.000000"
 }

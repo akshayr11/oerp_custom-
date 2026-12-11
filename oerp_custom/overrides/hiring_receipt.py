@@ -15,47 +15,32 @@ from the timesheet) depends on the contract item's own billing frequency:
     Monthly -> a different, hours-driven model (see below) — everything
                else stays the simple day-based model above.
 
-Monthly billing model: the contract's Rate is for one full month's normal
-running (e.g. 1500 for September's 300 "normal" hours = 30 days x a 10hr/day
-cap from the Hiring Contract's Total Operational Hours). Normal running and
-Overtime are billed at two different rates, not blended into one quantity:
+Monthly billing model: the contract's Rate is for one full month on hire. The full
+rate is paid for the share of the month the timesheet covers; hours short of the
+daily cap are not pro-rated away -- they show up as Breakdown Hours on the timesheet
+and come off once, at the contract's Deduction Rate:
 
-    Rate        = contract Rate / that month's capacity hours, rounded to 6
-                  decimal places — the "rate" field's own Currency precision
-                  (6) — not the coarser 4 used earlier, so Amount below is
-                  computed from as exact a rate as the field can even hold
-                  (e.g. 1450 / 300 = 4.833333, not 4.8333)
-    Quantity    = Normal + OT hours, shown for reference only (the UOM here
-                  is Hourly) — it is NOT what Amount is based on
-    Amount      = Normal Hours x (6-decimal) Rate only (e.g. 270 x 4.833333 =
-                  1304.99991) — Overtime is deliberately excluded here
-    OT Rate     = PO-sourced: the Vendor Contract's OT Rate (still editable);
-                  Hiring Contract-sourced: entered by the user
-    OT Amount   = OT Hours x OT Rate (e.g. 5 x 6 = 30)
-    Deduction   = Breakdown Hours x Deduction Rate (PO-sourced: Deduction
-                  Rate from the Vendor Contract); with no Deduction Rate
-                  it's entered by the user directly on the row
-    Net Amount  = Amount + OT Amount - Deduction (e.g. 1304.99991 + 30 - 0 =
-                  1334.99991) — this, not Amount, is what VAT is based on.
-    VAT Amount  = Net Amount x the item's VAT rate (e.g. 5% of 1334.99991 =
-                  66.7499955)
-    Net Amount (Incl. VAT) = Net Amount + VAT Amount (e.g. 1334.99991 +
-                  66.7499955 = 1401.7499055) — row-level only, shown for
-                  reference; the header's own Grand Total is the rollup.
+    Quantity    = days in the timesheet period / days in the month, UOM Month
+                  (1 for a full month; 0 for an Idle / Off / De-hired / Overtime row)
+    Amount      = Monthly Rate x Quantity (e.g. 780 x 1 = 780)
+    Hourly Rate = Monthly Rate / (daily cap x days in month), reference only
+    OT Amount   = OT Hours x OT Rate (Vendor Contract's OT Rate, editable)
+    Deduction   = Breakdown Hours x Deduction Rate (Vendor Contract's, editable);
+                  with no Deduction Rate it's entered by the user directly
+    Net Amount  = Amount + OT Amount - Deduction (e.g. 780 + 0 - 40 x 3.45 = 642)
+                  -- this, not Amount, is what VAT is based on.
+    VAT Amount  = Net Amount x the item's VAT rate
+    Net Amount (Incl. VAT) = Net Amount + VAT Amount
 
 The header rolls up all four figures across rows (HiringReceipt.
 calculate_totals): Total Amount, Total OT Amount, Total Deduction, Net
 Amount, then Total VAT Amount and Grand Total on top of Net Amount.
 
-At Purchase Receipt time: qty = Normal Hours / that month's capacity hours
-(a month fraction, e.g. 285/300 = 0.95 — OT hours are excluded from this
-conversion the same way they're excluded from Amount), rate = the
-contract's original monthly Rate (e.g. 1500), uom = a real "Month" UOM
-record (created on first use — see _ensure_uom). qty and stock_qty carry a
-Property Setter raising their precision to 6 (Purchase Receipt Item's own
-default falls back to System Settings' float_precision, 3 on this site —
-nowhere near enough for a fraction like 0.966666..., which would otherwise
-get silently rounded to 0.967 before it's even saved).
+At Purchase Receipt time a Monthly row goes across as qty = its Quantity (share of the
+month), rate = Monthly Rate, uom = a real "Month" UOM record (created on first use --
+see _ensure_uom). qty and stock_qty carry a Property Setter raising their precision
+to 6 (Purchase Receipt Item's own default falls back to System Settings'
+float_precision, 3 on this site).
 
 The PR's own qty x rate therefore only ever reflects each row's own Amount,
 not its Net Amount — OT Amount, Deduction and Net Amount are carried across
@@ -88,6 +73,8 @@ from oerp_custom.overrides.hiring_vehicle import (
 	get_po_contract_units,
 	unit_label,
 )
+
+from oerp_custom.oerp_custom.doctype.equipment_timesheet.equipment_timesheet import NOT_BILLABLE_STATUSES
 
 DAY_FIELDS = [f"day_{d}" for d in range(1, 32)]
 MONTH_NUM = {
@@ -190,16 +177,16 @@ def get_row_details(timesheet, equipment, vehicle_number=None, hiring_contract=N
 
 	monthly_rate = 0
 	if billing_frequency == "Monthly":
+		# Full monthly rate for the share of the month on hire (the timesheet's period);
+		# short hours are not pro-rated away here -- they come off as Deduction instead
+		# (Breakdown Hours x Deduction Rate), so they're never cut twice.
 		threshold = flt(frappe.db.get_value(threshold_doctype, threshold_name, "total_operational_hours"))
 		capacity_hours = _month_capacity_hours(ts.service_from_date, threshold)
-		quantity = flt(ts_row.normal_hours) + flt(ts_row.overtime_hours)
 		monthly_rate = flt(contract_row.rate)
-		# Full precision here, not rounded early — the "rate" field's own
-		# Currency precision (6) is what actually caps it on save, so Amount
-		# below is computed from as exact a rate as that allows.
-		rate = flt(monthly_rate / capacity_hours, 6) if capacity_hours else 0
-		uom = "Hour"
-		amount = flt(ts_row.normal_hours) * flt(rate)
+		rate = flt(monthly_rate / capacity_hours, 6) if capacity_hours else 0  # reference only
+		uom = "Month"
+		quantity = 0 if ts_row.status in NOT_BILLABLE_STATUSES else _month_fraction(ts.service_from_date, ts.service_to_date)
+		amount = flt(monthly_rate) * flt(quantity)
 	else:
 		uom = contract_row.uom
 		rate = flt(contract_row.rate)
@@ -299,6 +286,15 @@ def get_timesheets_for_period(service_month, service_year, hiring_contract=None,
 			)
 			rows.append({"timesheet": ts.name, "equipment": detail.equipment, **details})
 	return rows
+
+
+def _month_fraction(service_from_date, service_to_date):
+	"""Share of the month the timesheet period covers: 1 for a full month, 16/31 from the 16th."""
+	start = getdate(service_from_date)
+	end = getdate(service_to_date) if service_to_date else start
+	days_in_month = calendar.monthrange(start.year, start.month)[1]
+	days = (end - start).days + 1
+	return flt(min(max(days, 0), days_in_month) / days_in_month, 6)
 
 
 def _month_capacity_hours(service_from_date, daily_threshold):
@@ -468,23 +464,12 @@ def _pr_line_values(row, hiring_contract=None, purchase_order=None):
 	if row.billing_frequency != "Monthly":
 		return {"uom": row.uom, "qty": flt(row.quantity), "rate": flt(row.rate)}
 
-	if purchase_order:
-		units = get_po_contract_units(purchase_order)
-		unit = find_unit(units, row.equipment, row.get("vehicle_number"), purchase_order)
-		threshold_doctype, threshold_name = "Vendor Contract", unit.vendor_contract
-	else:
-		unit = find_unit(get_contract_units(hiring_contract), row.equipment, row.get("vehicle_number"), hiring_contract)
-		threshold_doctype, threshold_name = "Hiring Contract", hiring_contract
-
-	contract_rate = unit.rate
-	threshold = flt(frappe.db.get_value(threshold_doctype, threshold_name, "total_operational_hours"))
-	capacity_hours = _month_capacity_hours(row.service_from, threshold)
-	qty = flt(row.normal_hours) / capacity_hours if capacity_hours else flt(row.normal_hours)
-
+	# Monthly: the row is already in months -- Quantity = share of the month on hire,
+	# Monthly Rate = the contract's rate (OT / Deduction travel in their own custom fields).
 	uom = _ensure_uom("Month")
 	_ensure_fraction_friendly_stock_uom(row.equipment, uom)
 
-	return {"uom": uom, "qty": qty, "rate": flt(contract_rate)}
+	return {"uom": uom, "qty": flt(row.quantity, 6), "rate": flt(row.monthly_rate)}
 
 
 def _ensure_uom(uom_name):
