@@ -503,6 +503,9 @@ scheduler_events = {
 # override_doctype_dashboards = {
 # 	"Task": "oerp_custom.task.get_dashboard_data"
 # }
+override_doctype_dashboards = {
+	"Purchase Order": "oerp_custom.overrides.purchase_order.get_dashboard_data",
+}
 
 # exempt linked doctypes from being automatically cancelled
 #

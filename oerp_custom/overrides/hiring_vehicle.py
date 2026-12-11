@@ -64,12 +64,22 @@ def get_po_contract_units(purchase_order):
 	rows = frappe.get_all(
 		"Purchase Order Item",
 		filters={"parent": purchase_order},
-		fields=["item_code", "item_name", "description", "custom_vendor_contract", "custom_reg_no"],
+		fields=["item_code", "item_name", "description", "custom_vendor_contract", "custom_reg_no", "blanket_order"],
 	)
 
 	units = []
 	contract_items_cache = {}
+	bo_contract_cache = {}
 	for row in rows:
+		if not row.custom_vendor_contract and row.blanket_order:
+			# A PO made from a Blanket Order only gets custom_vendor_contract auto-filled
+			# when exactly one live contract covers the item -- the Blanket Order's own
+			# Vendor Contract is the real source either way.
+			if row.blanket_order not in bo_contract_cache:
+				bo_contract_cache[row.blanket_order] = frappe.db.get_value(
+					"Blanket Order", row.blanket_order, "custom_vendor_contract"
+				)
+			row.custom_vendor_contract = bo_contract_cache[row.blanket_order]
 		if not row.custom_vendor_contract:
 			continue
 		if row.custom_vendor_contract not in contract_items_cache:

@@ -24,6 +24,7 @@
   "amount",
   "ot_rate",
   "ot_amount",
+  "deduction_rate",
   "deduction_amount",
   "net_amount",
   "vat_rate",
@@ -164,11 +165,20 @@
    "precision": "6"
   },
   {
+   "fieldname": "deduction_rate",
+   "fieldtype": "Currency",
+   "label": "Deduction Rate",
+   "options": "currency",
+   "precision": "6",
+   "description": "Per breakdown hour, from the Vendor Contract. Deduction = Breakdown Hours x Deduction Rate."
+  },
+  {
    "fieldname": "deduction_amount",
    "fieldtype": "Currency",
    "label": "Deduction",
    "options": "currency",
-   "precision": "6"
+   "precision": "6",
+   "description": "Breakdown Hours x Deduction Rate when a Deduction Rate is set; otherwise enter it directly."
   },
   {
    "fieldname": "net_amount",
@@ -216,5 +226,5 @@
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
- "modified": "2026-12-01 12:00:00.000000"
+ "modified": "2026-12-11 12:00:00.000000"
 }

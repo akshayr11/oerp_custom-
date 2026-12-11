@@ -47,12 +47,82 @@ def create_hiring_receipt(source_name):
 	return hr
 
 
+def _hiring_po(purchase_order):
+	po = frappe.get_doc("Purchase Order", purchase_order)
+	po.check_permission("read")
+	if po.docstatus != 1:
+		frappe.throw(_("Purchase Order {0} must be submitted first.").format(frappe.bold(po.name)))
+	units = get_po_units_with_thresholds(po.name)
+	if not units:
+		frappe.throw(
+			_("Purchase Order {0} has no equipment rows linked to a Hiring Vendor Contract.").format(
+				frappe.bold(po.name)
+			)
+		)
+	return po, units
+
+
+@frappe.whitelist()
+def make_equipment_timesheet_from_po(source_name):
+	"""Purchase Order > Create > Equipment Timesheet: a new, unsaved timesheet against this PO
+	with its equipment rows already added -- same rows "Get > Equipment from Purchase Order"
+	fills in. Vendor Contract / Blanket Order are set again on save (set_traceability)."""
+	po, units = _hiring_po(source_name)
+
+	ts = frappe.new_doc("Equipment Timesheet")
+	ts.purchase_order = po.name
+	ts.vendor_contract = units[0]["vendor_contract"]
+	ts.blanket_order = next((r.blanket_order for r in po.items if r.get("blanket_order")), None)
+	for unit in units:
+		ts.append(
+			"details",
+			{
+				"equipment": unit["equipment"],
+				"equipment_name": unit.get("equipment_name"),
+				"vehicle_number": unit.get("vehicle_number"),
+				"rate": unit.get("rate"),
+			},
+		)
+	return ts
+
+
+@frappe.whitelist()
+def make_hiring_receipt_from_po(source_name):
+	"""Purchase Order > Create > Hiring Receipt: a new, unsaved receipt against this PO. Pick
+	the Service Month/Year, then Get Items From > Timesheets pulls in the Approved timesheets."""
+	po, _units = _hiring_po(source_name)
+
+	hr = frappe.new_doc("Hiring Receipt")
+	hr.purchase_order = po.name
+	return hr
+
+
 @frappe.whitelist()
 def get_po_units(purchase_order):
 	"""Backs the "Get -> Equipment from Purchase Order" button, mirroring
 	get_equipment_from_contract's own frappe.client.get call for the Hiring Contract path.
 	"""
 	return get_po_units_with_thresholds(purchase_order)
+
+
+@frappe.whitelist()
+def is_hiring_po(purchase_order):
+	"""Purchase Order form: show Create > Equipment Timesheet / Hiring Receipt only when a row
+	traces back (directly, or through its Blanket Order) to a Hiring-type Vendor Contract."""
+	return bool(
+		frappe.db.sql(
+			"""
+			select 1
+			from `tabPurchase Order Item` poi
+			left join `tabBlanket Order` bo on bo.name = poi.blanket_order
+			inner join `tabVendor Contract` vc
+				on vc.name = coalesce(nullif(poi.custom_vendor_contract, ''), bo.custom_vendor_contract)
+			where poi.parent = %(po)s and vc.service_type = 'Hiring'
+			limit 1
+			""",
+			{"po": purchase_order},
+		)
+	)
 
 
 @frappe.whitelist()
@@ -66,7 +136,9 @@ def hiring_purchase_order_query(doctype, txt, searchfield, start, page_len, filt
 		select distinct po.name
 		from `tabPurchase Order` po
 		inner join `tabPurchase Order Item` poi on poi.parent = po.name
-		inner join `tabVendor Contract` vc on vc.name = poi.custom_vendor_contract
+		left join `tabBlanket Order` bo on bo.name = poi.blanket_order
+		inner join `tabVendor Contract` vc
+			on vc.name = coalesce(nullif(poi.custom_vendor_contract, ''), bo.custom_vendor_contract)
 		where po.docstatus = 1
 			and vc.service_type = 'Hiring'
 			and po.name like %(txt)s

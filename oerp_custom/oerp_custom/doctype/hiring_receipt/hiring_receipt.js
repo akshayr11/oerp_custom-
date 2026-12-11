@@ -102,6 +102,10 @@ frappe.ui.form.on("Hiring Receipt Timesheet", {
 		recalculate_row_amount(frm, cdt, cdn);
 	},
 
+	deduction_rate(frm, cdt, cdn) {
+		recalculate_row_amount(frm, cdt, cdn);
+	},
+
 	deduction_amount(frm, cdt, cdn) {
 		recalculate_row_amount(frm, cdt, cdn);
 	},
@@ -146,6 +150,9 @@ function fetch_row_details(frm, cdt, cdn) {
 function recalculate_row_amount(frm, cdt, cdn) {
 	const row = locals[cdt][cdn];
 	row.ot_amount = flt(row.overtime_hours) * flt(row.ot_rate);
+	if (flt(row.deduction_rate)) {
+		row.deduction_amount = flt(row.breakdown_hours) * flt(row.deduction_rate);
+	}
 	row.net_amount = flt(row.amount) + flt(row.ot_amount) - flt(row.deduction_amount);
 	row.vat_amount = row.vat_rate ? (flt(row.net_amount) * flt(row.vat_rate)) / 100 : 0;
 	row.net_amount_incl_vat = flt(row.net_amount) + flt(row.vat_amount);

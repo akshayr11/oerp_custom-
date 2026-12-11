@@ -183,7 +183,17 @@ def make_purchase_order_from_blanket_order(source_name):
 	if target.doctype == "Purchase Order":
 		from oerp_custom.overrides.blanket_order import SERVICE_TYPE_FIELD
 
-		service_type = frappe.db.get_value("Blanket Order", source_name, SERVICE_TYPE_FIELD)
+		service_type, vendor_contract = frappe.db.get_value(
+			"Blanket Order", source_name, [SERVICE_TYPE_FIELD, CONTRACT_FIELD]
+		)
+		# Carry the Blanket Order's Vendor Contract onto every row -- otherwise it's only
+		# auto-filled when exactly one live contract covers the item, and a Hiring PO
+		# without it can't be picked on an Equipment Timesheet / Hiring Receipt.
+		if vendor_contract:
+			for row in target.get("items") or []:
+				if not row.get(CONTRACT_FIELD):
+					row.set(CONTRACT_FIELD, vendor_contract)
+
 		purchase_type = BO_TO_PO_TYPE.get(service_type)
 		if purchase_type and purchase_type in _purchase_type_options():
 			target.purchase_type = purchase_type
@@ -439,3 +449,11 @@ def recompute_blanket_order_ordered_value(blanket_orders):
 			frappe.db.set_value(
 				"Blanket Order Item", row.name, "custom_ordered_value", value, update_modified=False
 			)
+
+def get_dashboard_data(data):
+	"""Purchase Order > Connections: Equipment Timesheets and Hiring Receipts raised against
+	this PO (both link it through their own purchase_order field, the dashboard's default)."""
+	data.setdefault("transactions", []).append(
+		{"label": _("Hiring"), "items": ["Equipment Timesheet", "Hiring Receipt"]}
+	)
+	return data

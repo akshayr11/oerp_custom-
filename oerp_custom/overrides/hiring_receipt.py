@@ -29,11 +29,12 @@ Overtime are billed at two different rates, not blended into one quantity:
                   is Hourly) — it is NOT what Amount is based on
     Amount      = Normal Hours x (6-decimal) Rate only (e.g. 270 x 4.833333 =
                   1304.99991) — Overtime is deliberately excluded here
-    OT Rate     = entered by the user (no OT rate on the contract to fetch)
+    OT Rate     = PO-sourced: the Vendor Contract's OT Rate (still editable);
+                  Hiring Contract-sourced: entered by the user
     OT Amount   = OT Hours x OT Rate (e.g. 5 x 6 = 30)
-    Deduction   = entered by the user directly on this row (no contract or
-                  timesheet field to fetch it from — Equipment Timesheet
-                  carries no amounts at all, only hours)
+    Deduction   = Breakdown Hours x Deduction Rate (PO-sourced: Deduction
+                  Rate from the Vendor Contract); with no Deduction Rate
+                  it's entered by the user directly on the row
     Net Amount  = Amount + OT Amount - Deduction (e.g. 1304.99991 + 30 - 0 =
                   1334.99991) — this, not Amount, is what VAT is based on.
     VAT Amount  = Net Amount x the item's VAT rate (e.g. 5% of 1334.99991 =
@@ -210,14 +211,16 @@ def get_row_details(timesheet, equipment, vehicle_number=None, hiring_contract=N
 	# from before. A PO-sourced row's Vendor Contract carries header-level ot_rate /
 	# deduction_rate, used here as-is as the row's starting default (still editable).
 	if vendor_contract:
-		ot_rate, deduction_amount = frappe.db.get_value(
+		ot_rate, deduction_rate = frappe.db.get_value(
 			"Vendor Contract", vendor_contract, ["ot_rate", "deduction_rate"]
 		) or (0, 0)
 		ot_rate = flt(ot_rate)
-		deduction_amount = flt(deduction_amount)
+		deduction_rate = flt(deduction_rate)
 	else:
 		ot_rate = 0
-		deduction_amount = 0
+		deduction_rate = 0
+	# Deduction Rate is per breakdown hour, same shape as OT Rate per overtime hour.
+	deduction_amount = flt(ts_row.breakdown_hours) * deduction_rate
 	# OT Amount/Net Amount/VAT are kept in sync by HiringReceipt.calculate_row_amounts()
 	# on every save; computed here too so a nonzero OT Rate default isn't shown
 	# alongside a stale OT Amount of 0 before the row is first saved.
@@ -245,6 +248,7 @@ def get_row_details(timesheet, equipment, vehicle_number=None, hiring_contract=N
 		"amount": amount,
 		"ot_rate": ot_rate,
 		"ot_amount": ot_amount,
+		"deduction_rate": deduction_rate,
 		"deduction_amount": deduction_amount,
 		"net_amount": net_amount,
 		"vat_rate": vat_rate,

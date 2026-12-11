@@ -94,6 +94,7 @@ frappe.ui.form.on("Purchase Order", {
 		lock_blanket_order_rates(frm);
 		hide_material_request_and_product_bundle_for_non_system_managers(frm);
 		remember_row_qtys(frm);
+		add_hiring_buttons(frm);
 	},
 
 	items_add(frm) {
@@ -550,4 +551,39 @@ function ask_full_blanket_usage(frm, full) {
 			() => resolve(false)
 		);
 	});
+}
+// Hiring PO (row traces to a Hiring Vendor Contract, directly or via its Blanket Order):
+// Create > Equipment Timesheet / Hiring Receipt.
+function add_hiring_buttons(frm) {
+	if (frm.doc.docstatus !== 1 || frm.doc.status === "Closed") {
+		return;
+	}
+	if (!(frm.doc.items || []).some((r) => r.blanket_order || r.custom_vendor_contract)) {
+		return;
+	}
+	frappe
+		.xcall("oerp_custom.overrides.equipment_timesheet.is_hiring_po", { purchase_order: frm.doc.name })
+		.then((is_hiring) => {
+			if (!is_hiring) {
+				return;
+			}
+			frm.add_custom_button(
+				__("Equipment Timesheet"),
+				() =>
+					frappe.model.open_mapped_doc({
+						method: "oerp_custom.overrides.equipment_timesheet.make_equipment_timesheet_from_po",
+						frm: frm,
+					}),
+				__("Create")
+			);
+			frm.add_custom_button(
+				__("Hiring Receipt"),
+				() =>
+					frappe.model.open_mapped_doc({
+						method: "oerp_custom.overrides.equipment_timesheet.make_hiring_receipt_from_po",
+						frm: frm,
+					}),
+				__("Create")
+			);
+		});
 }
