@@ -15,8 +15,8 @@ class MonthClosing(Document):
 	def validate(self):
 		self.from_date, self.to_date = get_month_dates(self.month, self.year)
 		self.validate_documents()
-		self.validate_unlock_sequence()
 		self.validate_locked()
+		self.validate_unlock_sequence()
 
 	def before_insert(self):
 		if not self.closed_documents:
@@ -37,7 +37,12 @@ class MonthClosing(Document):
 		Company is still locked -- months must be reopened newest-first, same as
 		they're meant to be closed oldest-first.
 		"""
-		if self.is_new() or not self.disabled or not self.has_value_changed("disabled"):
+		if self.is_new():
+			return
+		before = self.get_doc_before_save()
+		if before and before.locked and not self.locked:
+			self.validate_no_later_closed_month()
+		if not self.disabled or not self.has_value_changed("disabled"):
 			return
 
 		later = frappe.db.get_value(
@@ -53,6 +58,36 @@ class MonthClosing(Document):
 					frappe.get_desk_link("Month Closing", later.name), later.month, later.year, self.month, self.year
 				),
 				title=_("Close Later Months First"),
+			)
+
+	def validate_no_later_closed_month(self):
+		"""Unlocking (Lock unchecked) is blocked while any later month for this Company is
+		still closed (not Disabled) or locked -- e.g. November can't be unlocked while
+		December is closed. Unlock / reopen the later months first, newest-first."""
+		later = frappe.db.sql(
+			"""
+			select name, month, year, locked
+			from `tabMonth Closing`
+			where company = %(company)s and from_date > %(from_date)s and name != %(name)s
+				and (disabled = 0 or locked = 1)
+			order by from_date desc
+			limit 1
+			""",
+			{"company": self.company, "from_date": self.from_date, "name": self.name},
+			as_dict=True,
+		)
+		if later:
+			later = later[0]
+			frappe.throw(
+				_("{0} {1} cannot be unlocked because the later month {2} ({3} {4}) is still {5}. Unlock or reopen {3} {4} first.").format(
+					self.month,
+					self.year,
+					frappe.get_desk_link("Month Closing", later.name),
+					later.month,
+					later.year,
+					_("locked") if later.locked else _("closed"),
+				),
+				title=_("Later Month Is Closed"),
 			)
 
 	def validate_locked(self):
