@@ -1,0 +1,87 @@
+{
+ "actions": [],
+ "creation": "2026-12-14 00:00:00",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "equipment_type",
+  "equipment_number",
+  "equipment_name",
+  "vendor_contract",
+  "operator",
+  "operator_name",
+  "status"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "description": "An Asset Sub Category, or Vehicle/Equipment Hiring",
+   "fieldname": "equipment_type",
+   "fieldtype": "Autocomplete",
+   "in_list_view": 1,
+   "label": "Equipment Type",
+   "reqd": 1
+  },
+  {
+   "columns": 2,
+   "description": "Asset No., or the Reg. No. of a vehicle on an active hiring contract",
+   "fieldname": "equipment_number",
+   "fieldtype": "Autocomplete",
+   "in_list_view": 1,
+   "label": "Equipment Number",
+   "reqd": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "equipment_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Equipment Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "vendor_contract",
+   "fieldtype": "Link",
+   "label": "Vendor Contract",
+   "options": "Vendor Contract",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "operator",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Operator",
+   "options": "Employee"
+  },
+  {
+   "fetch_from": "operator.employee_name",
+   "fieldname": "operator_name",
+   "fieldtype": "Data",
+   "label": "Operator Name",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "default": "Active",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Active\nInactive"
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-14 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Oerp Custom",
+ "name": "Crew Formation Fleet",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}
