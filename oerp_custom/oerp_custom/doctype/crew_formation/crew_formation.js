@@ -53,13 +53,13 @@ frappe.ui.form.on("Crew Formation Employee", {
 
 frappe.ui.form.on("Crew Formation Fleet", {
 	equipment_type(frm, cdt, cdn) {
-		frappe.model.set_value(cdt, cdn, { equipment_number: null, equipment_name: null, vendor_contract: null });
+		frappe.model.set_value(cdt, cdn, { equipment_number: null, equipment_name: null, contract_type: null, contract: null });
 	},
 
 	equipment_number(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
 		if (!row.equipment_number) {
-			frappe.model.set_value(cdt, cdn, { equipment_name: null, vendor_contract: null });
+			frappe.model.set_value(cdt, cdn, { equipment_name: null, contract_type: null, contract: null });
 			return;
 		}
 		frappe.call({

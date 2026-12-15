@@ -9,8 +9,10 @@ Inactive) to free them for another crew.
 
 Fleet: Equipment Type is an Asset Sub Category (the asset's own units) or Vehicle/Equipment
 Hiring (hired units). Equipment Number is then a submitted Asset of that sub category, or the
-Reg. No. of a vehicle on a submitted Hiring Vendor Contract that has not ended. A unit can be
-active in one Active crew at a time, like an employee.
+Reg. No. of a vehicle on an active hiring contract: a submitted Hiring Contract (Contract
+Extensions move its end date) or a submitted Vendor Contract of service type Hiring, that has not
+ended. Assets are listed as "asset no.: asset name", hired vehicles as "reg. no.: item name". A
+unit can be active in one Active crew at a time, like an employee.
 
 Hired Employee and Asset Sub Category are site doctypes (not in every install), so both are used
 only when they exist.
@@ -47,6 +49,16 @@ class CrewFormation(Document):
 		return self.status == ACTIVE
 
 	def validate_header(self):
+		if not self.is_new() and self.has_value_changed("cost_center"):
+			from oerp_custom.oerp_custom.doctype.crew_transfer.crew_transfer import get_in_progress_transfer
+
+			transfer = get_in_progress_transfer(self.name)
+			if transfer:
+				frappe.throw(
+					_("The crew is on Crew Transfer {0} till {1}: its cost center cannot be changed now.").format(
+						get_link_to_form("Crew Transfer", transfer.name), frappe.format(transfer.to_date, "Date")
+					)
+				)
 		if self.cost_center:
 			cc_company = frappe.db.get_value("Cost Center", self.cost_center, "company")
 			if cc_company and cc_company != self.company:
@@ -124,7 +136,8 @@ class CrewFormation(Document):
 				)
 			row.equipment_number = unit.value  # as on the contract / asset (e.g. "ab 1234" -> "AB 1234")
 			row.equipment_name = unit.label
-			row.vendor_contract = unit.get("vendor_contract")
+			row.contract_type = unit.get("contract_type")
+			row.contract = unit.get("contract")
 
 			key = unit_key(row.equipment_type, row.equipment_number)
 			if key in seen:
@@ -244,11 +257,26 @@ def get_assets(equipment_type, company, txt=None, name=None):
 	)
 
 
+
 def get_hired_units(company, txt=None):
-	"""Vehicles (Reg. No.) on submitted Hiring Vendor Contracts that have not ended."""
+	"""Vehicles (Reg. No.) on active hiring contracts: submitted Hiring Contracts and submitted
+	Hiring Vendor Contracts whose end date has not passed (a vehicle on two: the one that runs
+	longest). A Hiring Contract has no company: its request cost center's company is used."""
 	values = {"today": getdate(today()), "company": company or "", "txt": f"%{txt or ''}%"}
 	rows = frappe.db.sql(
-		"""select i.reg_no, i.item, i.item_name, vc.name as vendor_contract, vc.vendor_name, vc.contract_end_date
+		"""select i.vehicle_number as reg_no, i.equipment as item, i.equipment_name as item_name,
+			'Hiring Contract' as contract_type, hc.name as contract, hc.vendor_name, hc.contract_end_date
+		from `tabHiring Contract Item` i
+		join `tabHiring Contract` hc on hc.name = i.parent and i.parenttype = 'Hiring Contract'
+		left join `tabCost Center` cc on cc.name = hc.request_cost_center
+		where hc.docstatus = 1
+			and ifnull(i.vehicle_number, '') != ''
+			and (hc.contract_end_date is null or hc.contract_end_date >= %(today)s)
+			and (%(company)s = '' or cc.company is null or cc.company = %(company)s)
+			and (i.vehicle_number like %(txt)s or i.equipment_name like %(txt)s or hc.vendor_name like %(txt)s)
+		union all
+		select i.reg_no, i.item, i.item_name,
+			'Vendor Contract', vc.name, vc.vendor_name, vc.contract_end_date
 		from `tabVendor Contract Items Table` i
 		join `tabVendor Contract` vc on vc.name = i.parent and i.parenttype = 'Vendor Contract'
 		where vc.docstatus = 1 and vc.service_type = 'Hiring'
@@ -256,23 +284,26 @@ def get_hired_units(company, txt=None):
 			and (vc.contract_end_date is null or vc.contract_end_date >= %(today)s)
 			and (%(company)s = '' or vc.company = %(company)s)
 			and (i.reg_no like %(txt)s or i.item_name like %(txt)s or vc.vendor_name like %(txt)s)
-		order by vc.contract_end_date desc, i.idx asc""",
+		order by contract_end_date is null desc, contract_end_date desc""",
 		values,
 		as_dict=True,
 	)
 	units, seen = [], set()
 	for r in rows:
 		key = r.reg_no.strip().upper()
-		if key in seen:  # the same vehicle on two contracts: the one that runs longest
+		if key in seen:
 			continue
 		seen.add(key)
 		units.append(
 			frappe._dict(
 				value=r.reg_no.strip(),
 				label=r.item_name or r.item,
-				vendor_contract=r.vendor_contract,
+				contract_type=r.contract_type,
+				contract=r.contract,
 				description=_("{0}, {1}, till {2}").format(
-					r.vendor_name or "", r.vendor_contract, frappe.format(r.contract_end_date, "Date") if r.contract_end_date else "-"
+					r.vendor_name or "",
+					r.contract,
+					frappe.format(r.contract_end_date, "Date") if r.contract_end_date else "-",
 				),
 			)
 		)
@@ -317,7 +348,11 @@ def get_equipment_numbers(txt=None, equipment_type=None, company=None, crew=None
 	units = get_hired_units(company, txt) if equipment_type == HIRING_TYPE else get_assets(equipment_type, company, txt)
 	busy = get_busy_units(crew)
 	return [
-		{"value": u.value, "label": u.value, "description": u.get("description") or u.label}
+		{
+			"value": u.value,
+			"label": f"{u.value}: {u.label}" if u.label else u.value,
+			"description": u.get("description") or "",
+		}
 		for u in units
 		if unit_key(equipment_type, u.value) not in busy
 	][:50]
@@ -327,4 +362,8 @@ def get_equipment_numbers(txt=None, equipment_type=None, company=None, crew=None
 def get_equipment_details(equipment_type=None, equipment_number=None, company=None):
 	frappe.has_permission("Crew Formation", "read", throw=True)
 	unit = get_unit(equipment_type, equipment_number, company) or {}
-	return {"equipment_name": unit.get("label"), "vendor_contract": unit.get("vendor_contract")}
+	return {
+		"equipment_name": unit.get("label"),
+		"contract_type": unit.get("contract_type"),
+		"contract": unit.get("contract"),
+	}

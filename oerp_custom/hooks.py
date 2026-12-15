@@ -359,6 +359,7 @@ extend_doctype_class = {
 scheduler_events = {
     "daily": [
         "oerp_custom.overrides.equipment_certificate.notify_expiring_certificates",
+        "oerp_custom.oerp_custom.doctype.crew_transfer.crew_transfer.update_crew_transfers",
     ],
 }
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
