@@ -22,13 +22,13 @@ from frappe.utils import cint
 TERMS = {
 	"custom_wht_applicable": "wht_applicable",
 	"custom_wht_rate": "wht_rate",
-	"custom_training_levy_applicable": "training_levy_applicable",
+	"custom_training_fund_levy": "training_levy_applicable",
 	"custom_training_levy_rate": "training_levy_rate",
-	"custom_pbg_applicable": "pbg_applicable",
-	"custom_abg_applicable": "abg_applicable",
+	"custom_pbg": "pbg_applicable",
+	"custom_abg": "abg_applicable",
 	"custom_volume_discount_applicable": "volume_discount_applicable",
 	"custom_volume_discount_rate": "volume_discount_rate",
-	"custom_ld_applicable": "ld_applicable",
+	"custom_ld": "ld_applicable",
 	"custom_ld_terms": "ld_terms",
 	"custom_payment_term": "payment_term",
 	"custom_delivery_location": "delivery_location",
@@ -37,11 +37,11 @@ TERMS = {
 # Yes/No -> the PO fields that go with it
 DEPENDENT = {
 	"custom_wht_applicable": ("custom_wht_rate",),
-	"custom_training_levy_applicable": ("custom_training_levy_rate",),
-	"custom_pbg_applicable": ("custom_pbg_attachment", "custom_pbg_attached"),
-	"custom_abg_applicable": ("custom_abg_attachment", "custom_abg_attached"),
+	"custom_training_fund_levy": ("custom_training_levy_rate",),
+	"custom_pbg": ("custom_pbg_attachment", "custom_pbg_attached"),
+	"custom_abg": ("custom_abg_attachment", "custom_abg_attached"),
 	"custom_volume_discount_applicable": ("custom_volume_discount_rate",),
-	"custom_ld_applicable": ("custom_ld_terms",),
+	"custom_ld": ("custom_ld_terms",),
 }
 SERVICE_CONTRACT_TYPES = ("Service", "Hiring")
 
@@ -108,7 +108,7 @@ def apply_contract_terms(doc, method=None):
 			doc.named_place = None
 
 	for prefix, label in (("custom_pbg", "PBG"), ("custom_abg", "ABG")):
-		if doc.get(f"{prefix}_applicable") != "Yes":
+		if doc.get(prefix) != "Yes":
 			continue
 		if not doc.get(f"{prefix}_attachment"):
 			frappe.throw(
