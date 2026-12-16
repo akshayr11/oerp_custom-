@@ -361,7 +361,15 @@ function lock_blanket_order_rates(frm) {
 	if (!grid) {
 		return;
 	}
-	grid.update_docfield_property("rate", "read_only_depends_on", "eval:doc.blanket_order");
+	// Rate and Price List Rate come from the Blanket Order; discount/margin would change the rate.
+	[
+		"rate",
+		"price_list_rate",
+		"discount_percentage",
+		"discount_amount",
+		"margin_type",
+		"margin_rate_or_amount",
+	].forEach((field) => grid.update_docfield_property(field, "read_only_depends_on", "eval:doc.blanket_order"));
 	// VAT comes from the Blanket Order row (server: apply_blanket_order_item_tax).
 	grid.update_docfield_property("item_tax_template", "read_only_depends_on", "eval:doc.blanket_order");
 	frm.refresh_field("items");

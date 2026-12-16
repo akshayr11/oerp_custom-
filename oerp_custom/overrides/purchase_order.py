@@ -482,12 +482,16 @@ def get_blanket_order_balances(blanket_orders):
 
 
 def validate_blanket_order_rate(doc, method=None):
-    """Rate on Blanket Order rows is fixed; the form locks it, this covers API/import."""
+    """Rate and Price List Rate on Blanket Order rows are fixed; the form locks them, this covers
+    API/import. Price List Rate is reset to the Blanket Order rate (it doesn't drive the amount)."""
     changed = []
     for row in doc.get("items") or []:
         if not row.get("blanket_order") or row.get("blanket_order_rate") is None:
             continue
         precision = row.precision("rate")
+        if flt(row.price_list_rate, precision) != flt(row.blanket_order_rate, precision):
+            row.price_list_rate = row.blanket_order_rate
+            row.base_price_list_rate = flt(row.blanket_order_rate) * flt(doc.conversion_rate or 1)
         if flt(row.rate, precision) != flt(row.blanket_order_rate, precision):
             changed.append(
                 _("Row {0}: {1} rate {2} differs from Blanket Order {3} rate {4}").format(
