@@ -47,7 +47,7 @@ import re
 
 import frappe
 from erpnext.manufacturing.doctype.blanket_order.blanket_order import (
-	make_order as _erpnext_make_order,
+    make_order as _erpnext_make_order,
 )
 from frappe import _
 from frappe.utils import flt, formatdate, getdate
@@ -59,11 +59,19 @@ CONTRACT_FIELD = "custom_vendor_contract"
 
 # Blanket Order service_type -> Purchase Order purchase_type.
 # Keep in sync with BO_TO_PO_TYPE in public/js/purchase_order.js
+# BO_TO_PO_TYPE = {
+# 	"Material": "Material",
+# 	"Service": "Service",
+# 	"Hiring": "Hiring",
+# 	"Assets": "Assets",
+# }
+
 BO_TO_PO_TYPE = {
-	"Material": "Material",
-	"Service": "Service",
-	"Hiring": "Hiring",
-	"Assets": "Assets",
+    "Material": "Material",
+    "Service": "Service",
+    "Hiring": "Service",
+    "Assets": "Asset",
+    "Asset": "Asset",
 }
 
 # A PO made from a Blanket Order gets this in front of its serial number.
@@ -78,96 +86,96 @@ PO_SERIAL_RE = re.compile(r"PUR-(?:ORD|SER|CON)-\d{4}-\d+")
 
 
 def validate_contract_scope(doc, method=None):
-	rows = doc.get("items") or []
-	if not rows:
-		return
+    rows = doc.get("items") or []
+    if not rows:
+        return
 
-	if not doc.supplier:
-		# Nothing to match against - drop stale links rather than leave a
-		# contract pointing at a supplier this order no longer names.
-		for row in rows:
-			row.set(CONTRACT_FIELD, None)
-		return
+    if not doc.supplier:
+        # Nothing to match against - drop stale links rather than leave a
+        # contract pointing at a supplier this order no longer names.
+        for row in rows:
+            row.set(CONTRACT_FIELD, None)
+        return
 
-	contracts = _live_contracts_for(doc.supplier)
+    contracts = _live_contracts_for(doc.supplier)
 
-	if not contracts:
-		_reject_orphans(doc, rows)
-		return
+    if not contracts:
+        _reject_orphans(doc, rows)
+        return
 
-	_apply_contracts(doc, rows, _contracts_by_item(contracts))
+    _apply_contracts(doc, rows, _contracts_by_item(contracts))
 
 
 def _reject_orphans(doc, rows):
-	"""Supplier has no live contract at all, so no row may name one."""
-	named = [
-		_("Row {0}: {1}").format(row.idx, row.get(CONTRACT_FIELD))
-		for row in rows
-		if row.get(CONTRACT_FIELD)
-	]
+    """Supplier has no live contract at all, so no row may name one."""
+    named = [
+        _("Row {0}: {1}").format(row.idx, row.get(CONTRACT_FIELD))
+        for row in rows
+        if row.get(CONTRACT_FIELD)
+    ]
 
-	if named:
-		frappe.throw(
-			_("Supplier {0} has no submitted Vendor Contract in force today, "
-			  "so these rows cannot reference one:<br>{1}").format(
-				frappe.bold(doc.supplier), "<br>".join(named)
-			),
-			title=_("No Active Vendor Contract"),
-		)
+    if named:
+        frappe.throw(
+            _("Supplier {0} has no submitted Vendor Contract in force today, "
+              "so these rows cannot reference one:<br>{1}").format(
+                frappe.bold(doc.supplier), "<br>".join(named)
+            ),
+            title=_("No Active Vendor Contract"),
+        )
 
 
 def _contracts_by_item(contracts):
-	"""{item_code: [contract, ...]} across the supplier's live contracts.
+    """{item_code: [contract, ...]} across the supplier's live contracts.
 
-	distinct=True: a Hiring contract can have the same item on more than one row
-	(one per vehicle/Reg. No.) -- without it, that contract would appear several
-	times for the same item, making _apply_contracts' "exactly one eligible
-	contract" auto-fill never fire even though there's really just one contract.
-	"""
-	rows = frappe.get_all(
-		"Vendor Contract Items Table",
-		filters={"parent": ("in", contracts), "parenttype": "Vendor Contract"},
-		fields=["parent", "item"],
-		distinct=True,
-	)
+    distinct=True: a Hiring contract can have the same item on more than one row
+    (one per vehicle/Reg. No.) -- without it, that contract would appear several
+    times for the same item, making _apply_contracts' "exactly one eligible
+    contract" auto-fill never fire even though there's really just one contract.
+    """
+    rows = frappe.get_all(
+        "Vendor Contract Items Table",
+        filters={"parent": ("in", contracts), "parenttype": "Vendor Contract"},
+        fields=["parent", "item"],
+        distinct=True,
+    )
 
-	mapping = {}
-	for row in rows:
-		mapping.setdefault(row.item, []).append(row.parent)
-	return mapping
+    mapping = {}
+    for row in rows:
+        mapping.setdefault(row.item, []).append(row.parent)
+    return mapping
 
 
 def _apply_contracts(doc, rows, by_item):
-	mismatched = []
+    mismatched = []
 
-	for row in rows:
-		if not row.item_code:
-			row.set(CONTRACT_FIELD, None)
-			continue
+    for row in rows:
+        if not row.item_code:
+            row.set(CONTRACT_FIELD, None)
+            continue
 
-		eligible = by_item.get(row.item_code, [])
-		selected = row.get(CONTRACT_FIELD)
+        eligible = by_item.get(row.item_code, [])
+        selected = row.get(CONTRACT_FIELD)
 
-		if selected:
-			if selected not in eligible:
-				mismatched.append(
-					_("Row {0}: {1} is not on contract {2}").format(
-						row.idx, row.item_code, selected
-					)
-				)
-		elif len(eligible) == 1:
-			# Only one live contract covers this item - no reason to make
-			# anyone pick it by hand.
-			row.set(CONTRACT_FIELD, eligible[0])
+        if selected:
+            if selected not in eligible:
+                mismatched.append(
+                    _("Row {0}: {1} is not on contract {2}").format(
+                        row.idx, row.item_code, selected
+                    )
+                )
+        elif len(eligible) == 1:
+            # Only one live contract covers this item - no reason to make
+            # anyone pick it by hand.
+            row.set(CONTRACT_FIELD, eligible[0])
 
-	if mismatched:
-		frappe.throw(
-			_("The Vendor Contract on these rows does not cover the row's item "
-			  "for supplier {0}, or is not in force today:<br>{1}").format(
-				frappe.bold(doc.supplier), "<br>".join(mismatched)
-			),
-			title=_("Contract Mismatch"),
-		)
+    if mismatched:
+        frappe.throw(
+            _("The Vendor Contract on these rows does not cover the row's item "
+              "for supplier {0}, or is not in force today:<br>{1}").format(
+                frappe.bold(doc.supplier), "<br>".join(mismatched)
+            ),
+            title=_("Contract Mismatch"),
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -176,153 +184,399 @@ def _apply_contracts(doc, rows, by_item):
 
 
 @frappe.whitelist()
-def make_purchase_order_from_blanket_order(source_name):
-	"""Blanket Order > Create > Purchase Order: carry service_type into purchase_type."""
-	target = _erpnext_make_order(source_name)
+def make_purchase_order_from_blanket_order_old_good(source_name):
+    """Blanket Order > Create > Purchase Order: carry service_type into purchase_type."""
+    target = _erpnext_make_order(source_name)
 
-	if target.doctype == "Purchase Order":
-		from oerp_custom.overrides.blanket_order import SERVICE_TYPE_FIELD
+    if target.doctype == "Purchase Order":
+        from oerp_custom.overrides.blanket_order import SERVICE_TYPE_FIELD
 
-		service_type, vendor_contract = frappe.db.get_value(
-			"Blanket Order", source_name, [SERVICE_TYPE_FIELD, CONTRACT_FIELD]
-		)
-		# Carry the Blanket Order's Vendor Contract onto every row -- otherwise it's only
-		# auto-filled when exactly one live contract covers the item, and a Hiring PO
-		# without it can't be picked on an Equipment Timesheet / Hiring Receipt.
-		if vendor_contract:
-			for row in target.get("items") or []:
-				if not row.get(CONTRACT_FIELD):
-					row.set(CONTRACT_FIELD, vendor_contract)
+        service_type, vendor_contract = frappe.db.get_value(
+            "Blanket Order", source_name, [SERVICE_TYPE_FIELD, CONTRACT_FIELD]
+        )
+        # Carry the Blanket Order's Vendor Contract onto every row -- otherwise it's only
+        # auto-filled when exactly one live contract covers the item, and a Hiring PO
+        # without it can't be picked on an Equipment Timesheet / Hiring Receipt.
+        if vendor_contract:
+            for row in target.get("items") or []:
+                if not row.get(CONTRACT_FIELD):
+                    row.set(CONTRACT_FIELD, vendor_contract)
 
-		purchase_type = BO_TO_PO_TYPE.get(service_type)
-		if purchase_type and purchase_type in _purchase_type_options():
-			target.purchase_type = purchase_type
+        purchase_type = BO_TO_PO_TYPE.get(service_type)
+        if purchase_type and purchase_type in _purchase_type_options():
+            target.purchase_type = purchase_type
 
-		# VAT per item as on the Blanket Order, not the Item's default.
-		if apply_blanket_order_item_tax(target):
-			target.calculate_taxes_and_totals()
+        # VAT per item as on the Blanket Order, not the Item's default.
+        if apply_blanket_order_item_tax(target):
+            target.calculate_taxes_and_totals()
 
-	return target
-
-
-def _purchase_type_options():
-	df = frappe.get_meta("Purchase Order").get_field("purchase_type")
-	return (df.options or "").split("\n") if df else []
+    return target
 
 
 @frappe.whitelist()
+def make_purchase_order_from_blanket_order_old1(source_name):
+    target = _erpnext_make_order(source_name)
+
+    if target.doctype != "Purchase Order":
+        return target
+
+    bo = frappe.get_doc("Blanket Order", source_name)
+
+    vendor_contract = (
+        bo.get("vendor_contract")
+        or bo.get("custom_vendor_contract")
+    )
+
+    contract_type = bo.get("service_type")
+    service_type = None
+
+    if vendor_contract:
+        vc = frappe.db.get_value(
+            "Vendor Contract",
+            vendor_contract,
+            [
+                "service_type",
+                "type_of_service",
+                "company"
+            ],
+            as_dict=True
+        )
+
+        if not vc:
+            frappe.throw(
+                _("Vendor Contract {0} does not exist.").format(
+                    vendor_contract
+                )
+            )
+
+        if vc.company != bo.company:
+            frappe.throw(
+                _(
+                    "Vendor Contract {0} does not belong to company {1}."
+                ).format(
+                    vendor_contract,
+                    bo.company
+                )
+            )
+
+        contract_type = vc.service_type
+        service_type = vc.type_of_service
+
+        for row in target.get("items") or []:
+            row.set(CONTRACT_FIELD, vendor_contract)
+
+    contract_type = (contract_type or "").strip()
+
+    purchase_type = BO_TO_PO_TYPE.get(contract_type)
+
+    allowed = _purchase_type_options()
+
+    if contract_type and not purchase_type:
+        frappe.throw(
+            _("Unsupported Contract Type: {0}").format(
+                contract_type
+            )
+        )
+
+    if purchase_type:
+        if purchase_type not in allowed:
+            frappe.throw(
+                _(
+                    "Purchase Type {0} is not configured. "
+                    "Available Purchase Types: {1}"
+                ).format(
+                    purchase_type,
+                    ", ".join(allowed)
+                )
+            )
+
+        target.purchase_type = purchase_type
+
+    target.custom_service_type = None
+
+    if contract_type == "Service":
+        if service_type and not frappe.db.exists(
+            "Item Group",
+            service_type
+        ):
+            frappe.throw(
+                _(
+                    "Vendor Contract Service Type {0} "
+                    "is not a valid Item Group."
+                ).format(service_type)
+            )
+
+        target.custom_service_type = service_type
+
+    if apply_blanket_order_item_tax(target):
+        target.calculate_taxes_and_totals()
+
+    return target
+
+@frappe.whitelist()
+def make_purchase_order_from_blanket_order(source_name):
+    target = _erpnext_make_order(source_name)
+
+    if target.doctype != "Purchase Order":
+        return target
+
+    bo = frappe.get_doc("Blanket Order", source_name)
+
+    vendor_contract = (
+        bo.get("vendor_contract")
+        or bo.get("custom_vendor_contract")
+    )
+
+    contract_type = bo.get("service_type")
+    service_type = None
+
+    if vendor_contract:
+        vc = frappe.db.get_value(
+            "Vendor Contract",
+            vendor_contract,
+            [
+                "service_type",
+                "type_of_service",
+                "company"
+            ],
+            as_dict=True
+        )
+
+        if not vc:
+            frappe.throw(
+                _("Vendor Contract {0} does not exist.").format(
+                    vendor_contract
+                )
+            )
+
+        if vc.company != bo.company:
+            frappe.throw(
+                _(
+                    "Vendor Contract {0} does not belong to company {1}."
+                ).format(
+                    vendor_contract,
+                    bo.company
+                )
+            )
+
+        contract_type = vc.service_type
+        service_type = vc.type_of_service
+
+        for row in target.get("items") or []:
+            row.set(CONTRACT_FIELD, vendor_contract)
+
+    contract_type = (contract_type or "").strip()
+
+    purchase_type = BO_TO_PO_TYPE.get(contract_type)
+
+    allowed = _purchase_type_options()
+
+    if contract_type and not purchase_type:
+        frappe.throw(
+            _("Unsupported Contract Type: {0}").format(
+                contract_type
+            )
+        )
+
+    if purchase_type:
+        if purchase_type not in allowed:
+            frappe.throw(
+                _(
+                    "Purchase Type {0} is not configured. "
+                    "Available Purchase Types: {1}"
+                ).format(
+                    purchase_type,
+                    ", ".join(allowed)
+                )
+            )
+
+        target.purchase_type = purchase_type
+
+    target.custom_service_type = None
+    target.custom_from_transport_module = 0
+
+    if contract_type == "Hiring":
+        hiring_service_type = "Vehicle/Equipment Hiring"
+
+        if not frappe.db.exists(
+            "Item Group",
+            hiring_service_type
+        ):
+            frappe.throw(
+                _("Item Group {0} does not exist.").format(
+                    hiring_service_type
+                )
+            )
+
+        target.custom_from_transport_module = 1
+        target.custom_service_type = hiring_service_type
+
+    elif contract_type == "Service":
+        if service_type and not frappe.db.exists(
+            "Item Group",
+            service_type
+        ):
+            frappe.throw(
+                _(
+                    "Vendor Contract Service Type {0} "
+                    "is not a valid Item Group."
+                ).format(service_type)
+            )
+
+        target.custom_service_type = service_type
+
+    if apply_blanket_order_item_tax(target):
+        target.calculate_taxes_and_totals()
+
+    return target
+
+
+def _purchase_type_options_old_good():
+    df = frappe.get_meta("Purchase Order").get_field("purchase_type")
+    return (df.options or "").split("\n") if df else []
+
+def _purchase_type_options_old1():
+    df = frappe.get_meta("Purchase Order").get_field(
+        "purchase_type"
+    )
+
+    if not df:
+        return []
+
+    return [
+        option.strip()
+        for option in (df.options or "").splitlines()
+        if option.strip()
+    ]
+
+
+def _purchase_type_options():
+    df = frappe.get_meta("Purchase Order").get_field(
+        "purchase_type"
+    )
+
+    if not df:
+        return []
+
+    return [
+        option.strip()
+        for option in (df.options or "").splitlines()
+        if option.strip()
+    ]
+
+@frappe.whitelist()
 def get_blanket_order_balances(blanket_orders):
-	"""Qty and ordered_qty per item, for the full-qty confirmation on the PO form."""
-	blanket_orders = list(set(frappe.parse_json(blanket_orders) or []))
-	for bo in blanket_orders:
-		frappe.has_permission("Blanket Order", "read", bo, throw=True)
+    """Qty and ordered_qty per item, for the full-qty confirmation on the PO form."""
+    blanket_orders = list(set(frappe.parse_json(blanket_orders) or []))
+    for bo in blanket_orders:
+        frappe.has_permission("Blanket Order", "read", bo, throw=True)
 
-	if not blanket_orders:
-		return []
+    if not blanket_orders:
+        return []
 
-	return frappe.get_all(
-		"Blanket Order Item",
-		filters={"parent": ["in", blanket_orders], "parenttype": "Blanket Order"},
-		fields=["parent", "item_code", "qty", "ordered_qty"],
-	)
+    return frappe.get_all(
+        "Blanket Order Item",
+        filters={"parent": ["in", blanket_orders], "parenttype": "Blanket Order"},
+        fields=["parent", "item_code", "qty", "ordered_qty"],
+    )
 
 
 def validate_blanket_order_rate(doc, method=None):
-	"""Rate on Blanket Order rows is fixed; the form locks it, this covers API/import."""
-	changed = []
-	for row in doc.get("items") or []:
-		if not row.get("blanket_order") or row.get("blanket_order_rate") is None:
-			continue
-		precision = row.precision("rate")
-		if flt(row.rate, precision) != flt(row.blanket_order_rate, precision):
-			changed.append(
-				_("Row {0}: {1} rate {2} differs from Blanket Order {3} rate {4}").format(
-					row.idx, row.item_code, row.rate, row.blanket_order, row.blanket_order_rate
-				)
-			)
+    """Rate on Blanket Order rows is fixed; the form locks it, this covers API/import."""
+    changed = []
+    for row in doc.get("items") or []:
+        if not row.get("blanket_order") or row.get("blanket_order_rate") is None:
+            continue
+        precision = row.precision("rate")
+        if flt(row.rate, precision) != flt(row.blanket_order_rate, precision):
+            changed.append(
+                _("Row {0}: {1} rate {2} differs from Blanket Order {3} rate {4}").format(
+                    row.idx, row.item_code, row.rate, row.blanket_order, row.blanket_order_rate
+                )
+            )
 
-	if changed:
-		frappe.throw("<br>".join(changed), title=_("Blanket Order Rate Locked"))
+    if changed:
+        frappe.throw("<br>".join(changed), title=_("Blanket Order Rate Locked"))
 
 
 def prefix_blanket_order_po_name(doc, method=None):
-	"""PO from a Blanket Order: put BLR- in front of the serial number in its name.
+    """PO from a Blanket Order: put BLR- in front of the serial number in its name.
 
-	Runs in validate on insert: the name is already set, nothing is in the DB yet.
-	Supplier-PUR-ORD-2026-00099-2026-12-01 -> Supplier-BLR-PUR-ORD-2026-00099-2026-12-01
-	"""
-	if not doc.flags.in_insert:
-		return
-	if not any(row.get("blanket_order") for row in doc.get("items") or []):
-		return
-	if BLANKET_ORDER_PREFIX + "PUR-" in doc.name:
-		return  # already prefixed
+    Runs in validate on insert: the name is already set, nothing is in the DB yet.
+    Supplier-PUR-ORD-2026-00099-2026-12-01 -> Supplier-BLR-PUR-ORD-2026-00099-2026-12-01
+    """
+    if not doc.flags.in_insert:
+        return
+    if not any(row.get("blanket_order") for row in doc.get("items") or []):
+        return
+    if BLANKET_ORDER_PREFIX + "PUR-" in doc.name:
+        return  # already prefixed
 
-	match = PO_SERIAL_RE.search(doc.name)
-	if match:
-		doc.name = doc.name[: match.start()] + BLANKET_ORDER_PREFIX + doc.name[match.start():]
-	else:
-		# Name has no recognisable serial; still mark it as a Blanket Order PO.
-		doc.name = BLANKET_ORDER_PREFIX + doc.name
+    match = PO_SERIAL_RE.search(doc.name)
+    if match:
+        doc.name = doc.name[: match.start()] + BLANKET_ORDER_PREFIX + doc.name[match.start():]
+    else:
+        # Name has no recognisable serial; still mark it as a Blanket Order PO.
+        doc.name = BLANKET_ORDER_PREFIX + doc.name
 
-	doc.set_parent_in_children()  # item rows must point at the new name
+    doc.set_parent_in_children()  # item rows must point at the new name
 
 
 def validate_po_date_within_blanket_order(doc, method=None):
-	"""before_submit: PO Date must be inside every linked Blanket Order's period
-	and, where the Blanket Order has a Vendor Contract, inside the contract period.
-	Drafts can still be saved with any date; only submit is blocked."""
-	blanket_orders = sorted(
-		{row.blanket_order for row in doc.get("items") or [] if row.get("blanket_order")}
-	)
-	if not blanket_orders:
-		return
+    """before_submit: PO Date must be inside every linked Blanket Order's period
+    and, where the Blanket Order has a Vendor Contract, inside the contract period.
+    Drafts can still be saved with any date; only submit is blocked."""
+    blanket_orders = sorted(
+        {row.blanket_order for row in doc.get("items") or [] if row.get("blanket_order")}
+    )
+    if not blanket_orders:
+        return
 
-	po_date = getdate(doc.transaction_date)
-	errors = []
+    po_date = getdate(doc.transaction_date)
+    errors = []
 
-	for bo_name in blanket_orders:
-		bo = frappe.db.get_value(
-			"Blanket Order", bo_name, ["from_date", "to_date", "custom_vendor_contract"], as_dict=True
-		)
-		if not bo:
-			continue
+    for bo_name in blanket_orders:
+        bo = frappe.db.get_value(
+            "Blanket Order", bo_name, ["from_date", "to_date", "custom_vendor_contract"], as_dict=True
+        )
+        if not bo:
+            continue
 
-		periods = [(_("Blanket Order {0}").format(bo_name), bo.from_date, bo.to_date)]
+        periods = [(_("Blanket Order {0}").format(bo_name), bo.from_date, bo.to_date)]
 
-		if bo.custom_vendor_contract:
-			vc = frappe.db.get_value(
-				"Vendor Contract",
-				bo.custom_vendor_contract,
-				["contract_start_date", "contract_end_date"],
-				as_dict=True,
-			)
-			if vc:
-				periods.append(
-					(
-						_("Vendor Contract {0}").format(bo.custom_vendor_contract),
-						vc.contract_start_date,
-						vc.contract_end_date,
-					)
-				)
+        if bo.custom_vendor_contract:
+            vc = frappe.db.get_value(
+                "Vendor Contract",
+                bo.custom_vendor_contract,
+                ["contract_start_date", "contract_end_date"],
+                as_dict=True,
+            )
+            if vc:
+                periods.append(
+                    (
+                        _("Vendor Contract {0}").format(bo.custom_vendor_contract),
+                        vc.contract_start_date,
+                        vc.contract_end_date,
+                    )
+                )
 
-		for label, start, end in periods:
-			if (start and po_date < getdate(start)) or (end and po_date > getdate(end)):
-				errors.append(
-					_("{0}: {1} to {2}").format(
-						label,
-						formatdate(start) if start else "-",
-						formatdate(end) if end else "-",
-					)
-				)
+        for label, start, end in periods:
+            if (start and po_date < getdate(start)) or (end and po_date > getdate(end)):
+                errors.append(
+                    _("{0}: {1} to {2}").format(
+                        label,
+                        formatdate(start) if start else "-",
+                        formatdate(end) if end else "-",
+                    )
+                )
 
-	if errors:
-		frappe.throw(
-			_("PO Date {0} is outside the allowed period:").format(frappe.bold(formatdate(po_date)))
-			+ "<br>"
-			+ "<br>".join(errors),
-			title=_("PO Date Out of Range"),
-		)
+    if errors:
+        frappe.throw(
+            _("PO Date {0} is outside the allowed period:").format(frappe.bold(formatdate(po_date)))
+            + "<br>"
+            + "<br>".join(errors),
+            title=_("PO Date Out of Range"),
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -331,70 +585,70 @@ def validate_po_date_within_blanket_order(doc, method=None):
 
 
 def _item_tax_rate_json(item_tax_template):
-	"""Same shape ERPNext stores in item_tax_rate: {"account": rate, ...}."""
-	if not item_tax_template:
-		return "{}"
-	rows = frappe.get_all(
-		"Item Tax Template Detail",
-		filters={"parent": item_tax_template, "parenttype": "Item Tax Template"},
-		fields=["tax_type", "tax_rate"],
-	)
-	return json.dumps({r.tax_type: r.tax_rate for r in rows if r.tax_type})
+    """Same shape ERPNext stores in item_tax_rate: {"account": rate, ...}."""
+    if not item_tax_template:
+        return "{}"
+    rows = frappe.get_all(
+        "Item Tax Template Detail",
+        filters={"parent": item_tax_template, "parenttype": "Item Tax Template"},
+        fields=["tax_type", "tax_rate"],
+    )
+    return json.dumps({r.tax_type: r.tax_rate for r in rows if r.tax_type})
 
 
 def apply_blanket_order_item_tax(doc):
-	"""Rows from a Blanket Order take that row's custom_item_tax_template (or none).
+    """Rows from a Blanket Order take that row's custom_item_tax_template (or none).
 
-	Returns True when a row changed, so the caller can recompute totals.
-	"""
-	rows = [r for r in doc.get("items") or [] if r.get("blanket_order") and r.get("item_code")]
-	if not rows:
-		return False
+    Returns True when a row changed, so the caller can recompute totals.
+    """
+    rows = [r for r in doc.get("items") or [] if r.get("blanket_order") and r.get("item_code")]
+    if not rows:
+        return False
 
-	bo_rows = frappe.get_all(
-		"Blanket Order Item",
-		filters={
-			"parent": ["in", list({r.blanket_order for r in rows})],
-			"parenttype": "Blanket Order",
-		},
-		fields=["parent", "item_code", "custom_item_tax_template"],
-	)
-	wanted_by_key = {
-		(b.parent, b.item_code): (b.custom_item_tax_template or None) for b in bo_rows
-	}
+    bo_rows = frappe.get_all(
+        "Blanket Order Item",
+        filters={
+            "parent": ["in", list({r.blanket_order for r in rows})],
+            "parenttype": "Blanket Order",
+        },
+        fields=["parent", "item_code", "custom_item_tax_template"],
+    )
+    wanted_by_key = {
+        (b.parent, b.item_code): (b.custom_item_tax_template or None) for b in bo_rows
+    }
 
-	rate_cache = {}
-	changed = False
-	for row in rows:
-		key = (row.blanket_order, row.item_code)
-		if key not in wanted_by_key:
-			continue  # item not on that Blanket Order; ERPNext validates that
+    rate_cache = {}
+    changed = False
+    for row in rows:
+        key = (row.blanket_order, row.item_code)
+        if key not in wanted_by_key:
+            continue  # item not on that Blanket Order; ERPNext validates that
 
-		wanted = wanted_by_key[key]
-		if wanted not in rate_cache:
-			rate_cache[wanted] = _item_tax_rate_json(wanted)
-		wanted_rate = rate_cache[wanted]
+        wanted = wanted_by_key[key]
+        if wanted not in rate_cache:
+            rate_cache[wanted] = _item_tax_rate_json(wanted)
+        wanted_rate = rate_cache[wanted]
 
-		if (row.get("item_tax_template") or None) != wanted or (row.get("item_tax_rate") or "{}") != wanted_rate:
-			row.item_tax_template = wanted
-			row.item_tax_rate = wanted_rate
-			changed = True
+        if (row.get("item_tax_template") or None) != wanted or (row.get("item_tax_rate") or "{}") != wanted_rate:
+            row.item_tax_template = wanted
+            row.item_tax_rate = wanted_rate
+            changed = True
 
-	return changed
+    return changed
 
 
 class PurchaseOrderBlanketOrderMixin:
-	"""Registered in hooks.py via extend_doctype_class for Purchase Order.
+    """Registered in hooks.py via extend_doctype_class for Purchase Order.
 
-	ERPNext's set_missing_item_details (run on every save, before totals) fills
-	a blank item_tax_template from the Item's defaults and always rewrites
-	item_tax_rate. Re-apply the Blanket Order's template right after it, so
-	the totals ERPNext computes next already use the right VAT.
-	"""
+    ERPNext's set_missing_item_details (run on every save, before totals) fills
+    a blank item_tax_template from the Item's defaults and always rewrites
+    item_tax_rate. Re-apply the Blanket Order's template right after it, so
+    the totals ERPNext computes next already use the right VAT.
+    """
 
-	def set_missing_item_details(self, for_validate=False):
-		super().set_missing_item_details(for_validate)
-		apply_blanket_order_item_tax(self)
+    def set_missing_item_details(self, for_validate=False):
+        super().set_missing_item_details(for_validate)
+        apply_blanket_order_item_tax(self)
 
 
 # ---------------------------------------------------------------------------
@@ -403,57 +657,57 @@ class PurchaseOrderBlanketOrderMixin:
 
 
 def update_blanket_order_ordered_value(doc, method=None):
-	"""on_submit / on_cancel / on_update_after_submit of Purchase Order.
+    """on_submit / on_cancel / on_update_after_submit of Purchase Order.
 
-	Recomputes from all submitted POs (not += / -=), so submit, cancel, amend
-	and "Update Items" (rate/qty changed, rows added or removed) all end up
-	correct, and re-running it is harmless.
-	"""
-	blanket_orders = {r.blanket_order for r in doc.get("items") or [] if r.get("blanket_order")}
+    Recomputes from all submitted POs (not += / -=), so submit, cancel, amend
+    and "Update Items" (rate/qty changed, rows added or removed) all end up
+    correct, and re-running it is harmless.
+    """
+    blanket_orders = {r.blanket_order for r in doc.get("items") or [] if r.get("blanket_order")}
 
-	# Rows removed through "Update Items" are no longer in doc.items.
-	before = doc.get_doc_before_save()
-	if before:
-		blanket_orders |= {r.blanket_order for r in before.get("items") or [] if r.get("blanket_order")}
+    # Rows removed through "Update Items" are no longer in doc.items.
+    before = doc.get_doc_before_save()
+    if before:
+        blanket_orders |= {r.blanket_order for r in before.get("items") or [] if r.get("blanket_order")}
 
-	if blanket_orders:
-		recompute_blanket_order_ordered_value(blanket_orders)
+    if blanket_orders:
+        recompute_blanket_order_ordered_value(blanket_orders)
 
 
 def recompute_blanket_order_ordered_value(blanket_orders):
-	blanket_orders = list(blanket_orders)
+    blanket_orders = list(blanket_orders)
 
-	totals = frappe.db.sql(
-		"""
-		select poi.blanket_order, poi.item_code, sum(poi.net_amount) as ordered_value
-		from `tabPurchase Order Item` poi
-		inner join `tabPurchase Order` po on po.name = poi.parent
-		where po.docstatus = 1
-			and poi.blanket_order in %(blanket_orders)s
-		group by poi.blanket_order, poi.item_code
-		""",
-		{"blanket_orders": blanket_orders},
-		as_dict=True,
-	)
-	value_by_key = {(t.blanket_order, t.item_code): flt(t.ordered_value) for t in totals}
+    totals = frappe.db.sql(
+        """
+        select poi.blanket_order, poi.item_code, sum(poi.net_amount) as ordered_value
+        from `tabPurchase Order Item` poi
+        inner join `tabPurchase Order` po on po.name = poi.parent
+        where po.docstatus = 1
+            and poi.blanket_order in %(blanket_orders)s
+        group by poi.blanket_order, poi.item_code
+        """,
+        {"blanket_orders": blanket_orders},
+        as_dict=True,
+    )
+    value_by_key = {(t.blanket_order, t.item_code): flt(t.ordered_value) for t in totals}
 
-	bo_rows = frappe.get_all(
-		"Blanket Order Item",
-		filters={"parent": ["in", blanket_orders], "parenttype": "Blanket Order"},
-		fields=["name", "parent", "item_code", "custom_ordered_value"],
-	)
-	for row in bo_rows:
-		value = value_by_key.get((row.parent, row.item_code), 0.0)
-		if flt(row.custom_ordered_value) != value:
-			# Blanket Order is submitted; write the child row directly.
-			frappe.db.set_value(
-				"Blanket Order Item", row.name, "custom_ordered_value", value, update_modified=False
-			)
+    bo_rows = frappe.get_all(
+        "Blanket Order Item",
+        filters={"parent": ["in", blanket_orders], "parenttype": "Blanket Order"},
+        fields=["name", "parent", "item_code", "custom_ordered_value"],
+    )
+    for row in bo_rows:
+        value = value_by_key.get((row.parent, row.item_code), 0.0)
+        if flt(row.custom_ordered_value) != value:
+            # Blanket Order is submitted; write the child row directly.
+            frappe.db.set_value(
+                "Blanket Order Item", row.name, "custom_ordered_value", value, update_modified=False
+            )
 
 def get_dashboard_data(data):
-	"""Purchase Order > Connections: Equipment Timesheets and Hiring Receipts raised against
-	this PO (both link it through their own purchase_order field, the dashboard's default)."""
-	data.setdefault("transactions", []).append(
-		{"label": _("Hiring"), "items": ["Equipment Timesheet", "Hiring Receipt"]}
-	)
-	return data
+    """Purchase Order > Connections: Equipment Timesheets and Hiring Receipts raised against
+    this PO (both link it through their own purchase_order field, the dashboard's default)."""
+    data.setdefault("transactions", []).append(
+        {"label": _("Hiring"), "items": ["Equipment Timesheet", "Hiring Receipt"]}
+    )
+    return data

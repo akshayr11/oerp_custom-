@@ -75,11 +75,19 @@ function po_series(frm) {
 
 // Blanket Order service_type -> Purchase Order purchase_type.
 // Keep in sync with BO_TO_PO_TYPE in overrides/purchase_order.py
+// const BO_TO_PO_TYPE = {
+// 	Material: "Material",
+// 	Service: "Service",
+// 	Hiring: "Hiring",
+// 	Assets: "Assets",
+// };
+
 const BO_TO_PO_TYPE = {
-	Material: "Material",
-	Service: "Service",
-	Hiring: "Hiring",
-	Assets: "Assets",
+    Material: "Material",
+    Service: "Service",
+    Hiring: "Service",
+    Assets: "Asset",
+    Asset: "Asset",
 };
 
 frappe.ui.form.on("Purchase Order", {
