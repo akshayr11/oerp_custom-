@@ -14,8 +14,8 @@
   "vendor",
   "vendor_name",
   "payment_term",
-  "service_type",
   "type_of_service",
+  "service_type",
   "material_request",
   "column_break_t51k",
   "contract_no",
@@ -23,19 +23,63 @@
   "contract_start_date",
   "contract_end_date",
   "contract_value",
-  "custom_variation_allowed",
-  "vat_applicable",
+  "contingency",
   "column_break_kmkz",
   "cost_center",
   "total_operational_hours",
-  "ot_rate",
-  "deduction_rate",
   "items_section",
   "vendor_contract_items_table",
   "section_break_cqlh",
   "reference_no",
   "scope_of_work_description",
-  "remarks"
+  "remarks",
+  "custom_variation_allowed",
+  "vat_applicable",
+  "ot_rate",
+  "deduction_rate",
+  "wht_section",
+  "wht_applicable",
+  "wht_rate",
+  "column_break_wht",
+  "training_levy_applicable",
+  "training_levy_rate",
+  "pbg_section",
+  "pbg_applicable",
+  "pbg_amount",
+  "column_break_pbg",
+  "pbg_attachment",
+  "pbg_attached",
+  "abg_section",
+  "abg_applicable",
+  "abg_basis",
+  "abg_amount",
+  "abg_percentage",
+  "column_break_abg",
+  "abg_attachment",
+  "abg_attached",
+  "discount_section",
+  "volume_discount_applicable",
+  "volume_discount_rate",
+  "column_break_ld",
+  "ld_applicable",
+  "ld_terms",
+  "insurance_section",
+  "insurance_required",
+  "insurance_by",
+  "column_break_ins",
+  "insurance_amount",
+  "insurance_copy",
+  "accounting_section",
+  "wbs",
+  "gl_account",
+  "column_break_acc",
+  "incoterm",
+  "delivery_location",
+  "retention_section",
+  "retention_applicable",
+  "retention_percentage",
+  "column_break_ret",
+  "retention_release_conditions"
  ],
  "fields": [
   {
@@ -140,11 +184,17 @@
    "read_only": 1
   },
   {
+   "depends_on": "eval:(doc.vendor_contract_items_table || []).some((r) => ['Reimbursable', 'Cost-Plus', 'Price Book'].includes(r.price_basis))",
+   "description": "For the Reimbursable / Cost-Plus / Price Book items",
+   "fieldname": "contingency",
+   "fieldtype": "Currency",
+   "label": "Contingency"
+  },
+  {
    "fieldname": "column_break_kmkz",
    "fieldtype": "Column Break"
   },
   {
-   "depends_on": "eval:doc.service_type=='Hiring'",
    "fieldname": "cost_center",
    "fieldtype": "Link",
    "label": "Cost Center",
@@ -208,6 +258,264 @@
    "fieldname": "deduction_rate",
    "fieldtype": "Currency",
    "label": "Deduction Rate"
+  },
+  {
+   "fieldname": "wht_section",
+   "fieldtype": "Section Break",
+   "label": "Additional Details"
+  },
+  {
+   "default": "No",
+   "fieldname": "wht_applicable",
+   "fieldtype": "Select",
+   "label": "WHT Applicable",
+   "options": "No\nYes"
+  },
+  {
+   "depends_on": "eval:doc.wht_applicable=='Yes'",
+   "fieldname": "wht_rate",
+   "fieldtype": "Percent",
+   "label": "WHT Rate",
+   "mandatory_depends_on": "eval:doc.wht_applicable=='Yes'"
+  },
+  {
+   "fieldname": "column_break_wht",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "No",
+   "fieldname": "training_levy_applicable",
+   "fieldtype": "Select",
+   "label": "Training Fund Levy",
+   "options": "No\nYes"
+  },
+  {
+   "depends_on": "eval:doc.training_levy_applicable=='Yes'",
+   "fieldname": "training_levy_rate",
+   "fieldtype": "Percent",
+   "label": "Rate of Training Levy",
+   "mandatory_depends_on": "eval:doc.training_levy_applicable=='Yes'"
+  },
+  {
+   "fieldname": "pbg_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "default": "No",
+   "fieldname": "pbg_applicable",
+   "fieldtype": "Select",
+   "label": "PBG",
+   "options": "No\nYes"
+  },
+  {
+   "depends_on": "eval:doc.pbg_applicable=='Yes'",
+   "fieldname": "pbg_amount",
+   "fieldtype": "Currency",
+   "label": "PBG Amount",
+   "mandatory_depends_on": "eval:doc.pbg_applicable=='Yes'"
+  },
+  {
+   "fieldname": "column_break_pbg",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.pbg_applicable=='Yes'",
+   "fieldname": "pbg_attachment",
+   "fieldtype": "Attach",
+   "label": "PBG Document",
+   "mandatory_depends_on": "eval:doc.pbg_applicable=='Yes'"
+  },
+  {
+   "depends_on": "eval:doc.pbg_applicable=='Yes'",
+   "fieldname": "pbg_attached",
+   "fieldtype": "Check",
+   "label": "I confirm the PBG has been attached"
+  },
+  {
+   "fieldname": "abg_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "default": "No",
+   "fieldname": "abg_applicable",
+   "fieldtype": "Select",
+   "label": "ABG",
+   "options": "No\nYes"
+  },
+  {
+   "default": "Amount",
+   "depends_on": "eval:doc.abg_applicable=='Yes'",
+   "fieldname": "abg_basis",
+   "fieldtype": "Select",
+   "label": "Advance Basis",
+   "mandatory_depends_on": "eval:doc.abg_applicable=='Yes'",
+   "options": "Amount\nPercentage"
+  },
+  {
+   "depends_on": "eval:doc.abg_applicable=='Yes' && doc.abg_basis=='Amount'",
+   "fieldname": "abg_amount",
+   "fieldtype": "Currency",
+   "label": "Advance Amount",
+   "mandatory_depends_on": "eval:doc.abg_applicable=='Yes' && doc.abg_basis=='Amount'"
+  },
+  {
+   "depends_on": "eval:doc.abg_applicable=='Yes' && doc.abg_basis=='Percentage'",
+   "fieldname": "abg_percentage",
+   "fieldtype": "Percent",
+   "label": "Advance Percentage",
+   "mandatory_depends_on": "eval:doc.abg_applicable=='Yes' && doc.abg_basis=='Percentage'"
+  },
+  {
+   "fieldname": "column_break_abg",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.abg_applicable=='Yes'",
+   "fieldname": "abg_attachment",
+   "fieldtype": "Attach",
+   "label": "ABG Document",
+   "mandatory_depends_on": "eval:doc.abg_applicable=='Yes'"
+  },
+  {
+   "depends_on": "eval:doc.abg_applicable=='Yes'",
+   "fieldname": "abg_attached",
+   "fieldtype": "Check",
+   "label": "I confirm the ABG has been attached"
+  },
+  {
+   "fieldname": "discount_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "default": "No",
+   "fieldname": "volume_discount_applicable",
+   "fieldtype": "Select",
+   "label": "Volume Discount",
+   "options": "No\nYes"
+  },
+  {
+   "depends_on": "eval:doc.volume_discount_applicable=='Yes'",
+   "fieldname": "volume_discount_rate",
+   "fieldtype": "Percent",
+   "label": "Discount Rate",
+   "mandatory_depends_on": "eval:doc.volume_discount_applicable=='Yes'"
+  },
+  {
+   "fieldname": "column_break_ld",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "No",
+   "fieldname": "ld_applicable",
+   "fieldtype": "Select",
+   "label": "LD (Liquidated Damages)",
+   "options": "No\nYes"
+  },
+  {
+   "depends_on": "eval:doc.ld_applicable=='Yes'",
+   "description": "e.g. 0.5% of contract value per week of delay, max 10%",
+   "fieldname": "ld_terms",
+   "fieldtype": "Small Text",
+   "label": "LD Amount / Rate",
+   "mandatory_depends_on": "eval:doc.ld_applicable=='Yes'"
+  },
+  {
+   "fieldname": "insurance_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "default": "No",
+   "fieldname": "insurance_required",
+   "fieldtype": "Select",
+   "label": "Insurance Required",
+   "options": "No\nYes"
+  },
+  {
+   "depends_on": "eval:doc.insurance_required=='Yes'",
+   "fieldname": "insurance_by",
+   "fieldtype": "Select",
+   "label": "Insurance By",
+   "mandatory_depends_on": "eval:doc.insurance_required=='Yes'",
+   "options": "\nCompany\nContractor"
+  },
+  {
+   "fieldname": "column_break_ins",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.insurance_required=='Yes'",
+   "fieldname": "insurance_amount",
+   "fieldtype": "Currency",
+   "label": "Insurance Amount",
+   "mandatory_depends_on": "eval:doc.insurance_required=='Yes'"
+  },
+  {
+   "depends_on": "eval:doc.insurance_required=='Yes'",
+   "fieldname": "insurance_copy",
+   "fieldtype": "Attach",
+   "label": "Insurance Copy",
+   "mandatory_depends_on": "eval:doc.insurance_required=='Yes'"
+  },
+  {
+   "fieldname": "accounting_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "wbs",
+   "fieldtype": "Link",
+   "label": "WBS / Project",
+   "options": "Project"
+  },
+  {
+   "fieldname": "gl_account",
+   "fieldtype": "Link",
+   "label": "GL Account",
+   "options": "Account"
+  },
+  {
+   "fieldname": "column_break_acc",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "If applicable",
+   "fieldname": "incoterm",
+   "fieldtype": "Link",
+   "label": "Incoterm",
+   "options": "Incoterm"
+  },
+  {
+   "fieldname": "delivery_location",
+   "fieldtype": "Small Text",
+   "label": "Delivery / Service Location"
+  },
+  {
+   "fieldname": "retention_section",
+   "fieldtype": "Section Break"
+  },
+  {
+   "default": "No",
+   "fieldname": "retention_applicable",
+   "fieldtype": "Select",
+   "label": "Retention",
+   "options": "No\nYes"
+  },
+  {
+   "depends_on": "eval:doc.retention_applicable=='Yes'",
+   "fieldname": "retention_percentage",
+   "fieldtype": "Percent",
+   "label": "Retention Percentage",
+   "mandatory_depends_on": "eval:doc.retention_applicable=='Yes'"
+  },
+  {
+   "fieldname": "column_break_ret",
+   "fieldtype": "Column Break"
+  },
+  {
+   "depends_on": "eval:doc.retention_applicable=='Yes'",
+   "fieldname": "retention_release_conditions",
+   "fieldtype": "Small Text",
+   "label": "Retention Release Conditions",
+   "mandatory_depends_on": "eval:doc.retention_applicable=='Yes'"
   }
  ],
  "grid_page_length": 50,
@@ -220,7 +528,7 @@
    "link_fieldname": "custom_vendor_contract"
   }
  ],
- "modified": "2026-12-08 13:47:24.764912",
+ "modified": "2026-12-16 00:00:01.000000",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Vendor Contract",

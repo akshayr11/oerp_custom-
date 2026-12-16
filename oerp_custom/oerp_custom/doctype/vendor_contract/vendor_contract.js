@@ -643,3 +643,29 @@ async function set_contract_items_vat(frm) {
 
     frm.refresh_field("vendor_contract_items_table");
 }
+// Additional Details: GL Account / WBS of the contract's company; Contingency shows only while a
+// line item is priced Reimbursable / Cost-Plus / Price Book (the server clears it otherwise).
+frappe.ui.form.on("Vendor Contract", {
+    setup(frm) {
+        frm.set_query("gl_account", () => ({
+            filters: { company: frm.doc.company, is_group: 0 }
+        }));
+        frm.set_query("wbs", () => ({
+            filters: { company: frm.doc.company }
+        }));
+    },
+
+    abg_basis(frm) {
+        frm.set_value(frm.doc.abg_basis === "Percentage" ? "abg_amount" : "abg_percentage", 0);
+    }
+});
+
+frappe.ui.form.on("Vendor Contract Items Table", {
+    price_basis(frm) {
+        frm.refresh_field("contingency");
+    },
+
+    vendor_contract_items_table_remove(frm) {
+        frm.refresh_field("contingency");
+    }
+});

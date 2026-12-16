@@ -472,6 +472,8 @@ def create_variation_vendor_contract(doc,ctx,ordered):
         custom_contract_currency=doc.custom_variation_currency))
     # Site-specific contract terms table, where installed, is preserved by copy_doc.
     # Core contract rows are recreated with approved terms and historical commitments.
+    # price basis is per item and not on the variation request: keep the previous contract's
+    price_basis={row.item:row.get('price_basis') for row in previous.vendor_contract_items_table}
     vc.set('vendor_contract_items_table',[])
     for r in doc.items:
         x=ordered[r.item_code]
@@ -481,6 +483,7 @@ def create_variation_vendor_contract(doc,ctx,ordered):
         vc.append('vendor_contract_items_table',dict(item=r.item_code,item_name=r.item_name,
             item_description=r.description,uom=r.uom,qty=r.qty,rate=rate,currency=r.custom_contract_currency,
             item_tax_template=r.custom_contract_item_tax_template,reg_no=r.custom_contract_reg_no,
+            price_basis=price_basis.get(r.item_code) or 'Fixed',
             custom_previously_ordered_qty=x.qty,custom_previously_ordered_value=x.value,
             custom_outstanding_qty=remaining,custom_outstanding_value=value,custom_revised_total_value=x.value+value))
     vc.custom_previously_ordered_value=sum(r.custom_previously_ordered_value for r in vc.vendor_contract_items_table)

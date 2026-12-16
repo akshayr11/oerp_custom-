@@ -587,3 +587,48 @@ function add_hiring_buttons(frm) {
 			);
 		});
 }
+
+// Additional Details: the Vendor Contract's terms (WHT, Training Levy, PBG / ABG, Volume Discount,
+// LD, Payment Terms, Incoterm, Delivery Location) are shown on a draft PO as soon as its lines
+// carry a contract, so PBG / ABG can be attached before the first save. The server copies them
+// again on every save (oerp_custom.overrides.po_contract_terms).
+function po_contract_of(frm) {
+	const row = (frm.doc.items || []).find((r) => r.custom_vendor_contract);
+	return row ? row.custom_vendor_contract : null;
+}
+
+function load_po_contract_terms(frm) {
+	if (frm.doc.docstatus !== 0 || !frm.fields_dict.custom_contract_ref) return;
+	const contract = po_contract_of(frm);
+	if (!contract || (contract === frm.doc.custom_contract_ref && !frm.is_new())) return;
+	frappe.call({
+		method: "oerp_custom.overrides.po_contract_terms.get_contract_terms",
+		args: { vendor_contract: contract },
+		callback: ({ message }) => {
+			if (!message || po_contract_of(frm) !== contract) return;
+			const values = Object.assign({}, message);
+			const service = frm.doc.purchase_type === "Service" || ["Service", "Hiring"].includes(values.service_type);
+			delete values.service_type;
+			if (service) values.incoterm = null;
+			const changed = Object.keys(values).filter((k) => frm.fields_dict[k] && (frm.doc[k] || null) !== (values[k] || null));
+			if (changed.length) {
+				frm.set_value(Object.fromEntries(changed.map((k) => [k, values[k]])));
+			}
+		},
+	});
+}
+
+frappe.ui.form.on("Purchase Order", {
+	refresh(frm) {
+		load_po_contract_terms(frm);
+	},
+	purchase_type(frm) {
+		if (frm.doc.purchase_type === "Service" && frm.doc.incoterm) frm.set_value("incoterm", null);
+	},
+});
+
+frappe.ui.form.on("Purchase Order Item", {
+	custom_vendor_contract(frm) {
+		load_po_contract_terms(frm);
+	},
+});

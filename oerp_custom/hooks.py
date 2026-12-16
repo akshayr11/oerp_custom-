@@ -98,6 +98,7 @@ doc_events = {
         "before_insert": "oerp_custom.overrides.service_naming.before_insert_purchase_order",
         "validate": [
             "oerp_custom.doctype_functions.contract_variation_integration.validate_contract_scope",
+            "oerp_custom.overrides.po_contract_terms.apply_contract_terms",
             "oerp_custom.overrides.purchase_order.validate_blanket_order_rate",
             "oerp_custom.overrides.service_naming.apply_po_naming",
             "oerp_custom.overrides.purchase_order.prefix_blanket_order_po_name",
