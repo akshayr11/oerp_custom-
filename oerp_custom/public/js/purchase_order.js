@@ -355,7 +355,7 @@ function set_purchase_type_from_blanket_order(frm) {
 	});
 }
 
-function lock_blanket_order_rates(frm) {
+function lock_blanket_order_rates_old(frm) {
 	// Evaluated per row by the grid, both inline and in the row editor.
 	const grid = frm.fields_dict.items && frm.fields_dict.items.grid;
 	if (!grid) {
@@ -373,6 +373,43 @@ function lock_blanket_order_rates(frm) {
 	// VAT comes from the Blanket Order row (server: apply_blanket_order_item_tax).
 	grid.update_docfield_property("item_tax_template", "read_only_depends_on", "eval:doc.blanket_order");
 	frm.refresh_field("items");
+}
+
+function lock_blanket_order_rates(frm) {
+    const grid = frm.fields_dict.items &&
+        frm.fields_dict.items.grid;
+
+    if (!grid) {
+        return;
+    }
+
+    const fields = [
+        "price_list_rate",
+        "rate",
+        "discount_percentage",
+        "discount_amount",
+        "margin_type",
+        "margin_rate_or_amount",
+        "item_tax_template",
+        "vat_code"
+    ];
+
+    for (const fieldname of fields) {
+        if (
+            frappe.meta.get_docfield(
+                "Purchase Order Item",
+                fieldname
+            )
+        ) {
+            grid.update_docfield_property(
+                fieldname,
+                "read_only_depends_on",
+                "eval:doc.blanket_order"
+            );
+        }
+    }
+
+    frm.refresh_field("items");
 }
 
 const bo_key = (bo, item) => `${bo}::${item}`;

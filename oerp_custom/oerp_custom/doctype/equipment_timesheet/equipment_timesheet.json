@@ -3,7 +3,7 @@
  "allow_bulk_edit": 1,
  "allow_rename": 1,
  "autoname": "naming_series:",
- "creation": "2026-09-22 00:00:00.000000",
+ "creation": "2026-09-22 00:00:00",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -57,6 +57,7 @@
   {
    "fieldname": "hiring_contract",
    "fieldtype": "Link",
+   "hidden": 1,
    "label": "Contract",
    "options": "Hiring Contract"
   },
@@ -110,6 +111,7 @@
   {
    "fieldname": "service_from_date",
    "fieldtype": "Date",
+   "in_list_view": 1,
    "label": "Service From",
    "reqd": 1
   },
@@ -120,6 +122,7 @@
   {
    "fieldname": "service_to_date",
    "fieldtype": "Date",
+   "in_list_view": 1,
    "label": "Service To",
    "reqd": 1
   },
@@ -184,6 +187,8 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
+ "modified": "2026-12-16 15:46:45.708602",
+ "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Equipment Timesheet",
  "naming_rule": "By \"Naming Series\" field",

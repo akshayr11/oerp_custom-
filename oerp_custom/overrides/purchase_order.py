@@ -600,11 +600,8 @@ def _item_tax_rate_json(item_tax_template):
     return json.dumps({r.tax_type: r.tax_rate for r in rows if r.tax_type})
 
 
-def apply_blanket_order_item_tax(doc):
-    """Rows from a Blanket Order take that row's custom_item_tax_template, never the Item's
-    default. A row without one is not taxed: no template, or - when the PO has a non-zero tax line
-    of its own (a Purchase Taxes template) - the company's 0% Item Tax Template, since ERPNext
-    rebuilds item_tax_rate from the template on every calculation.
+def apply_blanket_order_item_tax_old(doc):
+    """Rows from a Blanket Order take that row's custom_item_tax_template (or none).
 
     Returns True when a row changed, so the caller can recompute totals.
     """
@@ -707,6 +704,287 @@ def calculate_contract_taxes_and_totals(doc):
     ContractTaxesAndTotals(doc)
 
 
+def apply_blanket_order_item_tax_old1(doc):
+    rows = [
+        row for row in doc.get("items") or []
+        if row.get("blanket_order")
+        and row.get("item_code")
+    ]
+
+    if not rows:
+        return False
+
+    blanket_orders = list({
+        row.blanket_order
+        for row in rows
+    })
+
+    bo_rows = frappe.get_all(
+        "Blanket Order Item",
+        filters={
+            "parent": ["in", blanket_orders],
+            "parenttype": "Blanket Order"
+        },
+        fields=[
+            "name",
+            "parent",
+            "item_code",
+            "rate",
+            "custom_item_tax_template",
+            "custom_cost_center",
+            "custom_reg_no"
+        ]
+    )
+
+    rate_cache = {}
+    cost_center_cache = {}
+    changed = False
+
+    for row in rows:
+        matches = [
+            item for item in bo_rows
+            if item.parent == row.blanket_order
+            and item.item_code == row.item_code
+        ]
+
+        if row.get("custom_reg_no"):
+            matches = [
+                item for item in matches
+                if item.custom_reg_no == row.custom_reg_no
+            ]
+
+        if not matches:
+            frappe.throw(
+                _("Row {0}: Item {1} not found in Blanket Order {2}.").format(
+                    row.idx,
+                    row.item_code,
+                    row.blanket_order
+                )
+            )
+
+        signatures = {
+            (
+                flt(item.rate),
+                item.custom_item_tax_template or "",
+                item.custom_cost_center or ""
+            )
+            for item in matches
+        }
+
+        if len(signatures) > 1:
+            frappe.throw(
+                _("Row {0}: Multiple matching Blanket Order items found for {1}.").format(
+                    row.idx,
+                    row.item_code
+                )
+            )
+
+        bo_item = matches[0]
+
+        wanted_template = (
+            bo_item.custom_item_tax_template or None
+        )
+
+        if wanted_template not in rate_cache:
+            rate_cache[wanted_template] = (
+                _item_tax_rate_json(wanted_template)
+            )
+
+        wanted_tax_rate = rate_cache[wanted_template]
+
+        cost_center = bo_item.custom_cost_center
+
+        if not cost_center:
+            vendor_contract = row.get(CONTRACT_FIELD)
+
+            if vendor_contract:
+                if vendor_contract not in cost_center_cache:
+                    cost_center_cache[vendor_contract] = (
+                        frappe.db.get_value(
+                            "Vendor Contract",
+                            vendor_contract,
+                            "cost_center"
+                        )
+                    )
+
+                cost_center = cost_center_cache[vendor_contract]
+
+        contractual_rate = flt(bo_item.rate)
+
+        values = {
+            "price_list_rate": contractual_rate,
+            "rate": contractual_rate,
+            "blanket_order_rate": contractual_rate,
+            "discount_percentage": 0,
+            "discount_amount": 0,
+            "margin_type": None,
+            "margin_rate_or_amount": 0,
+            "item_tax_template": wanted_template,
+            "item_tax_rate": wanted_tax_rate
+        }
+
+        if cost_center:
+            values["cost_center"] = cost_center
+
+        if not wanted_template:
+            values["vat_code"] = "OS"
+
+        for fieldname, value in values.items():
+            if not row.meta.has_field(fieldname):
+                continue
+
+            if row.get(fieldname) != value:
+                row.set(fieldname, value)
+                changed = True
+
+    return changed
+
+
+def apply_blanket_order_item_tax(doc):
+    rows = [
+        row for row in doc.get("items") or []
+        if row.get("blanket_order")
+        and row.get("item_code")
+    ]
+
+    if not rows:
+        return False
+
+    blanket_orders = list({
+        row.blanket_order
+        for row in rows
+    })
+
+    bo_rows = frappe.get_all(
+        "Blanket Order Item",
+        filters={
+            "parent": ["in", blanket_orders],
+            "parenttype": "Blanket Order"
+        },
+        fields=[
+            "name",
+            "parent",
+            "item_code",
+            "rate",
+            "custom_item_tax_template",
+            "custom_cost_center",
+            "custom_reg_no"
+        ]
+    )
+
+    rate_cache = {}
+    cost_center_cache = {}
+    changed = False
+
+    for row in rows:
+        matches = [
+            item for item in bo_rows
+            if item.parent == row.blanket_order
+            and item.item_code == row.item_code
+        ]
+
+        if row.get("custom_reg_no"):
+            matches = [
+                item for item in matches
+                if item.custom_reg_no == row.custom_reg_no
+            ]
+
+        if not matches:
+            frappe.throw(
+                _(
+                    "Row {0}: Item {1} was not found "
+                    "in Blanket Order {2}."
+                ).format(
+                    row.idx,
+                    row.item_code,
+                    row.blanket_order
+                )
+            )
+
+        signatures = {
+            (
+                flt(item.rate),
+                item.custom_item_tax_template or "",
+                item.custom_cost_center or ""
+            )
+            for item in matches
+        }
+
+        if len(signatures) > 1:
+            frappe.throw(
+                _(
+                    "Row {0}: Unable to identify the correct "
+                    "Blanket Order item for {1}."
+                ).format(
+                    row.idx,
+                    row.item_code
+                )
+            )
+
+        bo_item = matches[0]
+
+        wanted_template = (
+            bo_item.custom_item_tax_template or None
+        )
+
+        if not wanted_template:
+            # untaxed on the contract: stays untaxed even if the PO has its own tax lines
+            if "zero" not in rate_cache:
+                rate_cache["zero"] = _zero_item_tax_template(doc)
+            wanted_template = rate_cache["zero"]
+
+        if wanted_template not in rate_cache:
+            rate_cache[wanted_template] = (
+                _item_tax_rate_json(wanted_template)
+            )
+
+        wanted_tax_rate = rate_cache[wanted_template]
+
+        cost_center = bo_item.custom_cost_center
+
+        if not cost_center:
+            vendor_contract = row.get(CONTRACT_FIELD)
+
+            if vendor_contract:
+                if vendor_contract not in cost_center_cache:
+                    cost_center_cache[vendor_contract] = (
+                        frappe.db.get_value(
+                            "Vendor Contract",
+                            vendor_contract,
+                            "cost_center"
+                        )
+                    )
+
+                cost_center = cost_center_cache[vendor_contract]
+
+        contractual_rate = flt(bo_item.rate)
+
+        values = {
+            "price_list_rate": contractual_rate,
+            "rate": contractual_rate,
+            "blanket_order_rate": contractual_rate,
+            "discount_percentage": 0,
+            "discount_amount": 0,
+            "margin_type": None,
+            "margin_rate_or_amount": 0,
+            "item_tax_template": wanted_template,
+            "item_tax_rate": wanted_tax_rate
+        }
+
+        if cost_center:
+            values["cost_center"] = cost_center
+
+        for fieldname, value in values.items():
+            if not row.meta.has_field(fieldname):
+                continue
+
+            if row.get(fieldname) != value:
+                row.set(fieldname, value)
+                changed = True
+
+    return changed
+
+
 class PurchaseOrderBlanketOrderMixin:
     """Registered in hooks.py via extend_doctype_class for Purchase Order.
 
@@ -781,3 +1059,30 @@ def get_dashboard_data(data):
         {"label": _("Hiring"), "items": ["Equipment Timesheet", "Hiring Receipt"]}
     )
     return data
+
+
+def set_contract_po_taxes(doc):
+    items = [
+        row for row in doc.get("items") or []
+        if row.get("item_code")
+    ]
+
+    if not items:
+        return
+
+    if not all(
+        row.get("blanket_order")
+        for row in items
+    ):
+        return
+
+    if any(
+        row.get("item_tax_template")
+        for row in items
+    ):
+        return
+
+    doc.taxes_and_charges = None
+    doc.set("taxes", [])
+    doc.set("item_wise_tax_details", [])
+

@@ -312,22 +312,50 @@ def po_guard(doc,method=None):
             frappe.throw(_('Purchase Order date must fall inside the active Blanket Order period.'))
 
 
+# class PurchaseOrderVariationMixin:
+#     """The uploaded tax mixin is not registered in its hooks.py. Apply its
+#     existing helper for varied-contract BO rows before ERPNext computes taxes.
+#     Ordinary orders retain their existing behavior.
+#     """
+#     def set_missing_item_details(self,for_validate=False):
+#         super().set_missing_item_details(for_validate)
+#         if not any(cv.managed(cv.root_for_contract(bo_contract(r.get('blanket_order'))))
+#                    for r in self.get('items') or [] if r.get('blanket_order')):
+#             return
+#         from oerp_custom.overrides.purchase_order import apply_blanket_order_item_tax
+#         apply_blanket_order_item_tax(self)
+
+
 class PurchaseOrderVariationMixin:
-    """Rows from a Blanket Order (contract PO) get exactly the tax of the Blanket Order row -
-    none if it has none - instead of the Item's default tax. Runs right after ERPNext's
-    set_missing_item_details (which fills the Item default) and before taxes are computed.
-    """
-    def set_missing_item_details(self,for_validate=False):
+
+    """Contract PO (rows from a Blanket Order): each row gets the Blanket Order row's rate, cost
+    center and tax template (none if it has none - never the Item's default tax); with no taxed
+    row the PO's tax lines are cleared."""
+
+    def set_missing_item_details(self, for_validate=False):
         super().set_missing_item_details(for_validate)
-        if not any(r.get('blanket_order') for r in self.get('items') or []):
-            return
-        from oerp_custom.overrides.purchase_order import apply_blanket_order_item_tax
+
+        from oerp_custom.overrides.purchase_order import (
+            apply_blanket_order_item_tax,
+            set_contract_po_taxes
+        )
+
         apply_blanket_order_item_tax(self)
+        set_contract_po_taxes(self)
 
     def calculate_taxes_and_totals(self):
+        from oerp_custom.overrides.purchase_order import (
+            apply_blanket_order_item_tax,
+            calculate_contract_taxes_and_totals,
+            set_contract_po_taxes
+        )
+
         if not any(r.get('blanket_order') for r in self.get('items') or []):
             return super().calculate_taxes_and_totals()
-        from oerp_custom.overrides.purchase_order import calculate_contract_taxes_and_totals
+
+        apply_blanket_order_item_tax(self)
+        set_contract_po_taxes(self)
+        # ERPNext's own calculation would put the Item's default tax template back
         calculate_contract_taxes_and_totals(self)
 
 

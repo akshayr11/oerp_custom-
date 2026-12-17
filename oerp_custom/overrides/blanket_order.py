@@ -144,7 +144,7 @@ DEFAULT_SERIES = "BLR-OTH-.YYYY.-.#####"
 HIRING_ITEM_GROUP = "Vehicle/Equipment Hiring"
 
 
-def sync_contract_details(doc, method=None):
+def sync_contract_details_old(doc, method=None):
     vendor_contract = (
         doc.get("vendor_contract")
         or doc.get("custom_vendor_contract")
@@ -197,6 +197,57 @@ def sync_contract_details(doc, method=None):
         else None
     )
 
+
+def sync_contract_details(doc, method=None):
+    vendor_contract = (
+        doc.get("vendor_contract")
+        or doc.get("custom_vendor_contract")
+    )
+
+    if not vendor_contract:
+        return
+
+    vc = frappe.db.get_value(
+        "Vendor Contract",
+        vendor_contract,
+        [
+            "service_type",
+            "type_of_service",
+            "company",
+            "cost_center"
+        ],
+        as_dict=True
+    )
+
+    if not vc:
+        frappe.throw(
+            _("Vendor Contract {0} does not exist.").format(
+                vendor_contract
+            )
+        )
+
+    if vc.company != doc.company:
+        frappe.throw(
+            _("Vendor Contract belongs to a different company.")
+        )
+
+    doc.vendor_contract = vendor_contract
+    doc.custom_vendor_contract = vendor_contract
+    doc.service_type = vc.service_type
+
+    if doc.meta.has_field("custom_contract_service_type"):
+        doc.custom_contract_service_type = vc.service_type
+
+    if doc.meta.has_field("custom_service_type"):
+        doc.custom_service_type = (
+            vc.type_of_service
+            if vc.service_type == "Service"
+            else None
+        )
+
+    for row in doc.get("items") or []:
+        row.custom_cost_center = vc.cost_center
+	    
 
 def before_insert_blanket_order(doc, method=None):
     sync_contract_details(doc)

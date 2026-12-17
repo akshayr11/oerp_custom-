@@ -59,6 +59,19 @@ def make_blanket_order(source_name, target_doc=None):
 		target.blanket_order_type = "Purchasing"
 		target.set(BO_VENDOR_CONTRACT_FIELD, source.name)
 
+		if target.meta.has_field("vendor_contract"):
+			target.vendor_contract = source.name
+
+		if target.meta.has_field("custom_service_type"):
+			target.custom_service_type = (
+				source.type_of_service
+				if source.service_type == "Service"
+				else None
+			)
+
+		for row in target.get("items") or []:
+			row.custom_cost_center = source.cost_center
+
 	return get_mapped_doc(
 		"Vendor Contract",
 		source_name,
@@ -424,6 +437,16 @@ def make_reg_no_fields():
 					"label": "Ordered Value",
 					"read_only": 1,
 					"insert_after": "custom_item_tax_template",
+				},
+				{
+					# the Vendor Contract's cost center; copied to the PO row
+					# (purchase_order.apply_blanket_order_item_tax)
+					"fieldname": "custom_cost_center",
+					"fieldtype": "Link",
+					"label": "Cost Center",
+					"options": "Cost Center",
+					"insert_after": "party_item_code",
+					"in_list_view": 1,
 				},
 			],
 			"Purchase Order Item": [

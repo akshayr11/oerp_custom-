@@ -1,6 +1,6 @@
 {
  "app": "oerp_custom",
- "creation": "2026-11-04 00:00:00",
+ "creation": "2026-11-05 15:34:07.338085",
  "docstatus": 0,
  "doctype": "Workspace Sidebar",
  "header_icon": "car",
@@ -9,84 +9,104 @@
   {
    "child": 0,
    "collapsible": 1,
+   "icon": "home",
    "indent": 0,
    "keep_closed": 0,
    "label": "Home",
+   "link_to": "Transport",
    "link_type": "Workspace",
    "show_arrow": 0,
-   "type": "Link",
-   "icon": "home",
-   "link_to": "Transport"
+   "type": "Link"
   },
   {
    "child": 0,
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
-   "label": "Fleet Hiring Request",
+   "label": "Vendor Contract",
+   "link_to": "Vendor Contract",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link",
-   "icon": "clipboard-list",
-   "link_to": "Fleet Hiring Request"
+   "type": "Link"
   },
   {
    "child": 0,
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
-   "label": "Hiring Contract",
+   "label": "Blanket Order",
+   "link_to": "Blanket Order",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link",
-   "icon": "file-text",
-   "link_to": "Hiring Contract"
+   "type": "Link"
   },
   {
    "child": 0,
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
-   "label": "Contract Extension",
+   "label": "Purchase Order",
+   "link_to": "Purchase Order",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link",
-   "icon": "calendar-plus",
-   "link_to": "Contract Extension"
+   "type": "Link"
   },
   {
    "child": 0,
    "collapsible": 1,
+   "icon": "amphora",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Equipment Timesheet",
+   "link_to": "Equipment Timesheet",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "icon": "receipt",
    "indent": 0,
    "keep_closed": 0,
    "label": "Hiring Receipt",
+   "link_to": "Hiring Receipt",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link",
-   "icon": "receipt",
-   "link_to": "Hiring Receipt"
+   "type": "Link"
   },
   {
    "child": 0,
    "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Purchase Receipt",
+   "link_to": "Purchase Receipt",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Asset movement",
+   "link_to": "Asset Movement",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "icon": "award",
    "indent": 1,
    "keep_closed": 1,
    "label": "Equipment & Certificates",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Section Break",
-   "icon": "award"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Equipment Timesheet",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Equipment Timesheet"
+   "type": "Section Break"
   },
   {
    "child": 1,
@@ -94,21 +114,10 @@
    "indent": 0,
    "keep_closed": 0,
    "label": "Equipment Certificate",
+   "link_to": "Equipment Certificate",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Equipment Certificate"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Equipment Certificate Master",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Equipment Certificate Master"
+   "type": "Link"
   },
   {
    "child": 1,
@@ -116,32 +125,21 @@
    "indent": 0,
    "keep_closed": 0,
    "label": "Equipment Certificate Renewal",
+   "link_to": "Equipment Certificate Renewal",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Equipment Certificate Renewal"
+   "type": "Link"
   },
   {
    "child": 0,
    "collapsible": 1,
+   "icon": "credit-card",
    "indent": 1,
    "keep_closed": 1,
    "label": "Fuel Cards",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Section Break",
-   "icon": "credit-card"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Fuel Card Master",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Fuel Card Master"
+   "type": "Section Break"
   },
   {
    "child": 1,
@@ -149,10 +147,10 @@
    "indent": 0,
    "keep_closed": 0,
    "label": "Fuel Card Transaction",
+   "link_to": "Fuel Card Transaction",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Fuel Card Transaction"
+   "type": "Link"
   },
   {
    "child": 1,
@@ -160,32 +158,21 @@
    "indent": 0,
    "keep_closed": 0,
    "label": "Fuel Card Prices",
+   "link_to": "Fuel Card Prices",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Fuel Card Prices"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Fuel Type Master",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Fuel Type Master"
+   "type": "Link"
   },
   {
    "child": 0,
    "collapsible": 1,
+   "icon": "triangle-alert",
    "indent": 1,
    "keep_closed": 1,
    "label": "Fines",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Section Break",
-   "icon": "triangle-alert"
+   "type": "Section Break"
   },
   {
    "child": 1,
@@ -193,32 +180,21 @@
    "indent": 0,
    "keep_closed": 0,
    "label": "Employee Fines",
+   "link_to": "Employee Fines",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Employee Fines"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Fine Type Master",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Fine Type Master"
+   "type": "Link"
   },
   {
    "child": 0,
    "collapsible": 1,
+   "icon": "map",
    "indent": 1,
    "keep_closed": 1,
    "label": "Journey Plan",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Section Break",
-   "icon": "map"
+   "type": "Section Break"
   },
   {
    "child": 1,
@@ -226,76 +202,32 @@
    "indent": 0,
    "keep_closed": 0,
    "label": "Journey Plan",
+   "link_to": "Journey Plan",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Journey Plan"
+   "type": "Link"
   },
   {
    "child": 0,
    "collapsible": 1,
-   "indent": 1,
-   "keep_closed": 1,
-   "label": "Tools",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Section Break",
-   "icon": "wrench"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Tool Registry",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Tool Registry"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Tool Transfer",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Tool Transfer"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Tools Disposal",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Tools Disposal"
-  },
-  {
-   "child": 0,
-   "collapsible": 1,
+   "icon": "layers",
    "indent": 1,
    "keep_closed": 1,
    "label": "Contracts & Masters",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Section Break",
-   "icon": "layers"
+   "type": "Section Break"
   },
   {
-   "child": 1,
+   "child": 0,
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
-   "label": "Vendor Contract",
+   "label": "Hired Equipment Register",
+   "link_to": "Equipment Register",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Vendor Contract"
+   "type": "Link"
   },
   {
    "child": 1,
@@ -303,32 +235,65 @@
    "indent": 0,
    "keep_closed": 0,
    "label": "Contract Clause",
+   "link_to": "Contract Clause",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Contract Clause"
+   "type": "Link"
   },
   {
    "child": 1,
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
-   "label": "Mode of Transport",
+   "label": "Equipment Certificate Master",
+   "link_to": "Equipment Certificate Master",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Mode of Transport"
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Fuel Card Master",
+   "link_to": "Fuel Card Master",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Fuel Type Master",
+   "link_to": "Fuel Type Master",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Fine Type Master",
+   "link_to": "Fine Type Master",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link"
   },
   {
    "child": 0,
    "collapsible": 1,
+   "icon": "table",
    "indent": 1,
    "keep_closed": 1,
    "label": "Reports",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Section Break",
-   "icon": "table"
+   "type": "Section Break"
   },
   {
    "child": 1,
@@ -336,24 +301,24 @@
    "indent": 0,
    "keep_closed": 0,
    "label": "Hiring Request Tracking Report",
+   "link_to": "Hiring Request Tracking Report",
    "link_type": "Report",
    "show_arrow": 0,
-   "type": "Link",
-   "link_to": "Hiring Request Tracking Report"
+   "type": "Link"
   },
   {
-   "child": 1,
+   "child": 0,
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
-   "label": "MRF Status by Cost Center",
+   "label": "Employee Fines",
+   "link_to": "Employee Fine",
    "link_type": "Report",
    "show_arrow": 0,
-   "type": "Link",
-   "link_to": "MRF Status by Cost Center"
+   "type": "Link"
   }
  ],
- "modified": "2026-11-04 00:00:00",
+ "modified": "2026-12-17 09:12:55.383447",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Transport",

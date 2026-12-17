@@ -69,6 +69,7 @@
   {
    "fieldname": "hiring_contract",
    "fieldtype": "Link",
+   "hidden": 1,
    "in_list_view": 1,
    "label": "Contract",
    "options": "Hiring Contract"
@@ -181,8 +182,8 @@
    "fieldtype": "Currency",
    "label": "Total Amount",
    "options": "currency",
-   "read_only": 1,
-   "precision": "6"
+   "precision": "6",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_5",
@@ -193,8 +194,8 @@
    "fieldtype": "Currency",
    "label": "Total OT Amount",
    "options": "currency",
-   "read_only": 1,
-   "precision": "6"
+   "precision": "6",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_6",
@@ -205,8 +206,8 @@
    "fieldtype": "Currency",
    "label": "Total Deduction",
    "options": "currency",
-   "read_only": 1,
-   "precision": "6"
+   "precision": "6",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_totals_1",
@@ -217,8 +218,8 @@
    "fieldtype": "Currency",
    "label": "Net Amount",
    "options": "currency",
-   "read_only": 1,
-   "precision": "6"
+   "precision": "6",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_totals_2",
@@ -229,8 +230,8 @@
    "fieldtype": "Currency",
    "label": "Total VAT Amount",
    "options": "currency",
-   "read_only": 1,
-   "precision": "6"
+   "precision": "6",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_totals_3",
@@ -241,8 +242,8 @@
    "fieldtype": "Currency",
    "label": "Grand Total",
    "options": "currency",
-   "read_only": 1,
-   "precision": "6"
+   "precision": "6",
+   "read_only": 1
   },
   {
    "fieldname": "section_break_remarks",
@@ -269,7 +270,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-09-23 16:27:43.637244",
+ "modified": "2026-12-16 16:00:39.432331",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Hiring Receipt",
