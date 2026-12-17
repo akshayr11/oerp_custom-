@@ -1086,3 +1086,20 @@ def set_contract_po_taxes(doc):
     doc.set("taxes", [])
     doc.set("item_wise_tax_details", [])
 
+
+def enforce_contract_po_details(doc, method=None):
+    """before_save / before_submit of Purchase Order: re-apply the Blanket Order's rate, cost
+    center and tax on contract rows, recompute totals (contract-aware, see
+    PurchaseOrderVariationMixin.calculate_taxes_and_totals) and, with purchase_addons installed,
+    its per-item amount with VAT."""
+    if not any(row.get("blanket_order") for row in doc.get("items") or []):
+        return
+
+    apply_blanket_order_item_tax(doc)
+    set_contract_po_taxes(doc)
+    doc.calculate_taxes_and_totals()
+
+    if "purchase_addons" in frappe.get_installed_apps():
+        from purchase_addons.doctype_functions.purchase_vat import calculate_po_item_amount_with_vat
+
+        calculate_po_item_amount_with_vat(doc)

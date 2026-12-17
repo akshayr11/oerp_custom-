@@ -107,6 +107,7 @@ doc_events = {
         "before_submit": [
             "oerp_custom.overrides.purchase_order.validate_po_date_within_blanket_order",
             "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
+            "oerp_custom.overrides.purchase_order.enforce_contract_po_details",
         ],
         "before_cancel": [
             "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
@@ -117,6 +118,7 @@ doc_events = {
             "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
         ],
         "on_update_after_submit": "oerp_custom.overrides.purchase_order.update_blanket_order_ordered_value",
+        "before_save": "oerp_custom.overrides.purchase_order.enforce_contract_po_details",
     },
 
     "Material Request": {
