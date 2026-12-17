@@ -481,15 +481,21 @@ def create_purchase_receipt(hiring_receipt_name):
 	pr.items = []
 
 	for row in hr.timesheets:
-		line = _pr_line_values(row, hiring_contract=hr.hiring_contract, purchase_order=hr.purchase_order)
-		# Each PR line is linked to its PO line (received qty on the PO, and required by the PR
-		# validation). ERPNext requires the same UOM on both, so a line whose UOM differs from
-		# the PO line's (e.g. a Monthly row against a PO raised in "Nos") stays unlinked.
 		po_item = (
 			po_items_by_reg_no.get((row.equipment, norm(row.get("vehicle_number"))))
 			or po_items_by_unit.get((row.equipment, (row.equipment_description or "").strip()))
 			or po_items_by_item_code.get(row.equipment)
 		)
+		line = _pr_line_values(
+			row,
+			hiring_contract=hr.hiring_contract,
+			purchase_order=hr.purchase_order,
+			# a Monthly PO line's qty is in months whatever its UOM is called ("Month", "Monthly")
+			po_uom=po_item.uom if po_item and row.billing_frequency == "Monthly" else None,
+		)
+		# Each PR line is linked to its PO line (received qty on the PO, and required by the PR
+		# validation). ERPNext requires the same UOM on both, so a line whose UOM differs from
+		# the PO line's (e.g. a Monthly row against a PO raised in "Nos") stays unlinked.
 		po_item_name = po_item.name if po_item and po_item.uom == line["uom"] else None
 		pr.append(
 			"items",
@@ -518,7 +524,7 @@ def create_purchase_receipt(hiring_receipt_name):
 	return pr.name
 
 
-def _pr_line_values(row, hiring_contract=None, purchase_order=None):
+def _pr_line_values(row, hiring_contract=None, purchase_order=None, po_uom=None):
 	"""Daily/Yearly/Hourly rows carry their voucher Quantity/Rate across
 	unchanged. A Monthly row's voucher values are in hours (see the module
 	docstring), so this converts them back to the contract's actual
@@ -531,7 +537,8 @@ def _pr_line_values(row, hiring_contract=None, purchase_order=None):
 
 	# Monthly: the row is already in months -- Quantity = share of the month on hire,
 	# Monthly Rate = the contract's rate (OT / Deduction travel in their own custom fields).
-	uom = _ensure_uom("Month")
+	# the PO line's own month UOM when there is one, so the line links to it
+	uom = po_uom or _ensure_uom("Month")
 	_ensure_fraction_friendly_stock_uom(row.equipment, uom)
 
 	return {"uom": uom, "qty": flt(row.quantity, 6), "rate": flt(row.monthly_rate)}
