@@ -601,7 +601,10 @@ def _item_tax_rate_json(item_tax_template):
 
 
 def apply_blanket_order_item_tax(doc):
-    """Rows from a Blanket Order take that row's custom_item_tax_template (or none).
+    """Rows from a Blanket Order take that row's custom_item_tax_template, never the Item's
+    default. A row without one is not taxed: no template, or - when the PO has a non-zero tax line
+    of its own (a Purchase Taxes template) - the company's 0% Item Tax Template, since ERPNext
+    rebuilds item_tax_rate from the template on every calculation.
 
     Returns True when a row changed, so the caller can recompute totals.
     """
@@ -629,6 +632,10 @@ def apply_blanket_order_item_tax(doc):
             continue  # item not on that Blanket Order; ERPNext validates that
 
         wanted = wanted_by_key[key]
+        if not wanted:
+            if "zero" not in rate_cache:
+                rate_cache["zero"] = _zero_item_tax_template(doc)
+            wanted = rate_cache["zero"]
         if wanted not in rate_cache:
             rate_cache[wanted] = _item_tax_rate_json(wanted)
         wanted_rate = rate_cache[wanted]
@@ -639,6 +646,65 @@ def apply_blanket_order_item_tax(doc):
             changed = True
 
     return changed
+
+
+def _zero_item_tax_template(doc):
+    """Item Tax Template that keeps a row tax-free on this PO: None when the PO's own tax lines
+    are all 0%, else the company's template with 0% on each of those tax accounts."""
+    accounts = {
+        t.account_head
+        for t in doc.get("taxes") or []
+        if t.get("account_head") and t.get("charge_type") != "Actual" and flt(t.rate)
+    }
+    if not accounts:
+        return None
+
+    templates = frappe.get_all(
+        "Item Tax Template", filters={"company": doc.company, "disabled": 0}, pluck="name"
+    )
+    rates = {}
+    for d in frappe.get_all(
+        "Item Tax Template Detail",
+        filters={"parenttype": "Item Tax Template", "parent": ["in", templates or [""]]},
+        fields=["parent", "tax_type", "tax_rate"],
+    ):
+        rates.setdefault(d.parent, {})[d.tax_type] = flt(d.tax_rate)
+    for name in templates:
+        accounts_rates = rates.get(name, {})
+        if accounts <= set(accounts_rates) and not any(accounts_rates[a] for a in accounts):
+            return name
+
+    frappe.throw(
+        _(
+            "The Blanket Order has no tax on some items, but this Purchase Order has tax lines ({0}). "
+            "Create an Item Tax Template for {1} with 0% on these accounts, or remove the tax lines."
+        ).format(", ".join(sorted(accounts)), doc.company),
+        title=_("Contract Tax"),
+    )
+
+
+def calculate_contract_taxes_and_totals(doc):
+    """ERPNext's calculate_taxes_and_totals, except that rows from a Blanket Order keep the
+    contract's Item Tax Template. ERPNext otherwise replaces any template not listed on the Item
+    with the Item's own (validate_item_tax_template), i.e. puts the Item's default VAT back."""
+    from erpnext.controllers.taxes_and_totals import calculate_taxes_and_totals
+
+    class ContractTaxesAndTotals(calculate_taxes_and_totals):
+        def validate_item_tax_template(self):
+            held = [
+                (row, row.item_tax_template)
+                for row in self.doc.items
+                if row.get("blanket_order") and row.get("item_tax_template")
+            ]
+            for row, _template in held:
+                row.item_tax_template = None
+            try:
+                super().validate_item_tax_template()
+            finally:
+                for row, template in held:
+                    row.item_tax_template = template
+
+    ContractTaxesAndTotals(doc)
 
 
 class PurchaseOrderBlanketOrderMixin:

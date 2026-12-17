@@ -204,7 +204,10 @@
    "depends_on": "eval:doc.service_type=='Hiring'",
    "fieldname": "total_operational_hours",
    "fieldtype": "Float",
-   "label": "Total Operational Hours"
+   "label": "Total Operational Hours",
+   "mandatory_depends_on": "eval:doc.service_type=='Hiring'",
+   "allow_on_submit": 1,
+   "description": "Normal working hours per day. In the Equipment Timesheet, hours above this are OT and the shortfall below it is Breakdown."
   },
   {
    "fieldname": "items_section",
@@ -528,7 +531,7 @@
    "link_fieldname": "custom_vendor_contract"
   }
  ],
- "modified": "2026-12-16 00:00:01.000000",
+ "modified": "2026-12-16 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Vendor Contract",

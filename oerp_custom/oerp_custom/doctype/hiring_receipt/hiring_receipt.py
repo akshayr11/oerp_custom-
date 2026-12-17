@@ -12,10 +12,18 @@ class HiringReceipt(Document):
 		from oerp_custom.overrides.hiring_vehicle import validate_single_source
 
 		validate_single_source(self)
+		self.set_contract_details()
 		self.validate_units()
 		self.calculate_row_amounts()
 		self.calculate_totals()
 		self.validate_rejection_remarks()
+
+	def set_contract_details(self):
+		"""Vendor, payment term, contract dates and Contract Value (total value of the contract) --
+		from the Hiring Contract, or for a Purchase Order from its Vendor Contract."""
+		from oerp_custom.overrides.hiring_receipt import get_contract_details
+
+		self.update(get_contract_details(purchase_order=self.purchase_order, hiring_contract=self.hiring_contract))
 
 	def validate_units(self):
 		"""A timesheet's unit (equipment + Vehicle Reg. No.) once on the receipt, and each
@@ -49,6 +57,9 @@ class HiringReceipt(Document):
 		user fills in after the row's hours/rate are fetched, so this is
 		what keeps them authoritative rather than trusting the client.
 		"""
+		from oerp_custom.overrides.hiring_receipt import get_row_operational_hours, monthly_hourly_rate
+
+		cache = {}
 		for row in self.get("timesheets") or []:
 			if row.billing_frequency == "Monthly":
 				if row.uom != "Month":
@@ -62,6 +73,10 @@ class HiringReceipt(Document):
 				# full monthly rate for the share of the month on hire; short hours come
 				# off once below, as Breakdown Hours x Deduction Rate
 				row.amount = flt(row.monthly_rate) * flt(row.quantity)
+				# Hourly Rate = Monthly Rate / (contract's normal hours per day x days in month)
+				row.rate = monthly_hourly_rate(
+					row.monthly_rate, row.service_from, get_row_operational_hours(self, row, cache)
+				)
 			else:
 				row.amount = flt(row.quantity) * flt(row.rate)
 

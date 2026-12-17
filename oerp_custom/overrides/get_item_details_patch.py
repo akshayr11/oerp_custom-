@@ -31,4 +31,29 @@ def get_item_details(*args, **kwargs):
 		if key in kwargs and isinstance(kwargs[key], str):
 			kwargs[key] = frappe._dict(json.loads(kwargs[key]))
 
-	return _get_item_details(*args, **kwargs)
+	out = _get_item_details(*args, **kwargs)
+	apply_blanket_order_tax(kwargs.get("ctx") or kwargs.get("args") or (args[0] if args else None), out)
+	return out
+
+
+def apply_blanket_order_tax(ctx, out):
+	"""Purchase Order row from a Blanket Order: the Blanket Order row's tax (none if it has none)
+	instead of the Item's default, so the form shows the contract's tax before saving. The server
+	re-applies it on save (purchase_order.apply_blanket_order_item_tax)."""
+	if not isinstance(ctx, dict) or not out:
+		return
+	if ctx.get("doctype") != "Purchase Order" or not ctx.get("blanket_order") or not ctx.get("item_code"):
+		return
+	rows = frappe.get_all(
+		"Blanket Order Item",
+		filters={"parent": ctx["blanket_order"], "parenttype": "Blanket Order", "item_code": ctx["item_code"]},
+		pluck="custom_item_tax_template",
+		limit=1,
+	)
+	if not rows:
+		return
+
+	from oerp_custom.overrides.purchase_order import _item_tax_rate_json
+
+	out["item_tax_template"] = rows[0] or None
+	out["item_tax_rate"] = _item_tax_rate_json(rows[0])

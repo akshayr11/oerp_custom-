@@ -24,11 +24,23 @@ DEPENDENT_FIELDS = {
 
 class VendorContract(Document):
 	def validate(self):
+		self.validate_operational_hours()
 		self.clear_unused_terms()
 		self.validate_commercial_terms()
 		self.validate_accounting()
 		if not self.has_contingency_items():
 			self.contingency = 0
+
+	def before_update_after_submit(self):
+		self.validate_operational_hours()
+
+	def validate_operational_hours(self):
+		# Equipment Timesheet splits each day at this: above = OT, below = Breakdown
+		if self.get("service_type") == "Hiring" and flt(self.total_operational_hours) <= 0:
+			frappe.throw(
+				_("Set Total Operational Hours (normal hours per day) for a Hiring contract."),
+				title=_("Total Operational Hours"),
+			)
 
 	def is_yes(self, fieldname):
 		return self.get(fieldname) == "Yes"

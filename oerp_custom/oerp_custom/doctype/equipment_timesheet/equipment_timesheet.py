@@ -104,6 +104,9 @@ class EquipmentTimesheet(Document):
 				continue
 			unit = find_unit(units, row.equipment, row.vehicle_number, source)
 			row.vehicle_number = unit.vehicle_number or row.vehicle_number
+			if self.purchase_order and unit.get("cost_center"):
+				# PO-sourced: cost center always comes from the Purchase Order Item
+				row.cost_center = unit.cost_center
 			if not row.rate:
 				row.rate = unit.rate
 			key = unit_key(row.equipment, row.vehicle_number)
@@ -114,6 +117,19 @@ class EquipmentTimesheet(Document):
 					)
 				)
 			seen[key] = row.idx
+
+	def throw_missing_operational_hours(self, row, unit):
+		if self.hiring_contract:
+			doctype, name = "Hiring Contract", self.hiring_contract
+		else:
+			doctype, name = "Vendor Contract", (unit or {}).get("vendor_contract") or self.vendor_contract
+		frappe.throw(
+			_(
+				"Row {0}: {1} has no Total Operational Hours (normal hours per day), so OT and "
+				"Breakdown hours can't be calculated. Set it on the contract and save this timesheet again."
+			).format(row.idx, frappe.get_desk_link(doctype, name) if name else _(doctype)),
+			title=_("Total Operational Hours Missing"),
+		)
 
 	def set_month_label(self):
 		if self.service_from_date:
@@ -166,11 +182,8 @@ class EquipmentTimesheet(Document):
 					# (blank / Daily / Hourly too, not only Monthly).
 					row.breakdown_hours = deficit
 				else:
-					# No cap configured on the contract — nothing to compare
-					# against, so all hours count as normal.
-					row.normal_hours = day_total
-					row.overtime_hours = 0
-					row.breakdown_hours = 0
+					# Without the daily hours OT and Breakdown can't be worked out
+					self.throw_missing_operational_hours(row, unit)
 
 			total_normal += row.normal_hours
 			total_ot += row.overtime_hours

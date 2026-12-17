@@ -16,6 +16,8 @@ frappe.ui.form.on("Equipment Timesheet", {
 	},
 
 	refresh(frm) {
+		// Purchase Order timesheets take each row's cost center from the PO item (set on save).
+		frm.fields_dict.details.grid.update_docfield_property("cost_center", "read_only", frm.doc.purchase_order ? 1 : 0);
 		if (frm.doc.hiring_contract && frm.is_new()) {
 			frm.add_custom_button(__("Equipment from Contract"), () => get_equipment_from_contract(frm), __("Get"));
 		}
@@ -134,6 +136,7 @@ function get_equipment_from_po(frm) {
 				equipment: unit.equipment,
 				equipment_name: unit.equipment_name,
 				vehicle_number: unit.vehicle_number,
+				cost_center: unit.cost_center,
 				rate: unit.rate,
 			});
 		});

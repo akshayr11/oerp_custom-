@@ -71,6 +71,7 @@ from oerp_custom.overrides.hiring_vehicle import (
 	find_unit,
 	get_contract_units,
 	get_po_contract_units,
+	norm,
 	unit_label,
 )
 
@@ -180,10 +181,9 @@ def get_row_details(timesheet, equipment, vehicle_number=None, hiring_contract=N
 		# Full monthly rate for the share of the month on hire (the timesheet's period);
 		# short hours are not pro-rated away here -- they come off as Deduction instead
 		# (Breakdown Hours x Deduction Rate), so they're never cut twice.
-		threshold = flt(frappe.db.get_value(threshold_doctype, threshold_name, "total_operational_hours"))
-		capacity_hours = _month_capacity_hours(ts.service_from_date, threshold)
+		threshold = get_operational_hours(threshold_doctype, threshold_name)
 		monthly_rate = flt(contract_row.rate)
-		rate = flt(monthly_rate / capacity_hours, 6) if capacity_hours else 0  # reference only
+		rate = monthly_hourly_rate(monthly_rate, ts.service_from_date, threshold)  # reference only
 		uom = "Month"
 		quantity = 0 if ts_row.status in NOT_BILLABLE_STATUSES else _month_fraction(ts.service_from_date, ts.service_to_date)
 		amount = flt(monthly_rate) * flt(quantity)
@@ -297,6 +297,72 @@ def _month_fraction(service_from_date, service_to_date):
 	return flt(min(max(days, 0), days_in_month) / days_in_month, 6)
 
 
+def get_operational_hours(doctype, name):
+	"""The contract's Total Operational Hours (normal hours per day); Monthly rows can't get an
+	hourly rate (or OT / Breakdown split) without it."""
+	hours = flt(frappe.db.get_value(doctype, name, "total_operational_hours")) if name else 0
+	if hours <= 0:
+		frappe.throw(
+			_(
+				"{0} has no Total Operational Hours (normal hours per day), so the Hourly Rate can't be "
+				"calculated. Set it on the contract, then save again."
+			).format(frappe.get_desk_link(doctype, name) if name else _(doctype)),
+			title=_("Total Operational Hours Missing"),
+		)
+	return hours
+
+
+def monthly_hourly_rate(monthly_rate, service_from_date, daily_hours):
+	"""Monthly Rate / (normal hours per day x days in the month)."""
+	capacity_hours = _month_capacity_hours(service_from_date, daily_hours)
+	return flt(flt(monthly_rate) / capacity_hours, 6) if capacity_hours else 0
+
+
+def get_row_operational_hours(doc, row, cache):
+	"""Total Operational Hours of the contract a Hiring Receipt row's unit belongs to."""
+	if doc.hiring_contract:
+		doctype, name = "Hiring Contract", doc.hiring_contract
+	else:
+		if "units" not in cache:
+			cache["units"] = get_po_contract_units(doc.purchase_order)
+		unit = find_unit(cache["units"], row.equipment, row.get("vehicle_number"), doc.purchase_order, throw=False)
+		doctype, name = "Vendor Contract", unit.vendor_contract if unit else None
+	if (doctype, name) not in cache:
+		cache[(doctype, name)] = get_operational_hours(doctype, name)
+	return cache[(doctype, name)]
+
+
+@frappe.whitelist()
+def get_contract_details(purchase_order=None, hiring_contract=None):
+	"""Header contract details of a Hiring Receipt. Hiring Contract: its own fields. Purchase
+	Order: the Vendor Contract(s) its rows come from -- Contract Value is their total value."""
+	if hiring_contract:
+		return frappe.db.get_value(
+			"Hiring Contract",
+			hiring_contract,
+			["vendor_name", "payment_term", "contract_start_date", "contract_end_date", "contract_value"],
+			as_dict=True,
+		) or {}
+	if not purchase_order:
+		return {}
+
+	contracts = sorted({u.vendor_contract for u in get_po_contract_units(purchase_order) if u.vendor_contract})
+	if not contracts:
+		return {}
+	rows = frappe.get_all(
+		"Vendor Contract",
+		filters={"name": ("in", contracts)},
+		fields=["vendor_name", "payment_term", "contract_start_date", "contract_end_date", "contract_value"],
+	)
+	return {
+		"vendor_name": rows[0].vendor_name,
+		"payment_term": rows[0].payment_term,
+		"contract_start_date": min((r.contract_start_date for r in rows if r.contract_start_date), default=None),
+		"contract_end_date": max((r.contract_end_date for r in rows if r.contract_end_date), default=None),
+		"contract_value": sum(flt(r.contract_value) for r in rows),
+	}
+
+
 def _month_capacity_hours(service_from_date, daily_threshold):
 	d = getdate(service_from_date)
 	days_in_month = calendar.monthrange(d.year, d.month)[1]
@@ -369,15 +435,17 @@ def create_purchase_receipt(hiring_receipt_name):
 			)
 		)
 
-	# PO lines by item + description (which carries the Vehicle Reg. No.), else by item when unique
-	po_items = frappe.get_all(
-		"Purchase Order Item", filters={"parent": po_name}, fields=["item_code", "name", "description"]
-	)
-	po_items_by_unit = {(d.item_code, frappe.utils.strip_html(d.description or "").strip()): d.name for d in po_items}
+	# PO lines by item + Vehicle Reg. No., else item + description, else by item when unique
+	fields = ["item_code", "name", "description", "uom"]
+	if frappe.get_meta("Purchase Order Item").has_field("custom_reg_no"):
+		fields.append("custom_reg_no")
+	po_items = frappe.get_all("Purchase Order Item", filters={"parent": po_name}, fields=fields)
+	po_items_by_reg_no = {(d.item_code, norm(d.get("custom_reg_no"))): d for d in po_items if d.get("custom_reg_no")}
+	po_items_by_unit = {(d.item_code, frappe.utils.strip_html(d.description or "").strip()): d for d in po_items}
 	po_item_count = {}
 	for d in po_items:
 		po_item_count[d.item_code] = po_item_count.get(d.item_code, 0) + 1
-	po_items_by_item_code = {d.item_code: d.name for d in po_items if po_item_count[d.item_code] == 1}
+	po_items_by_item_code = {d.item_code: d for d in po_items if po_item_count[d.item_code] == 1}
 
 	def set_missing_values(source, target):
 		# get_mapped_doc copies over any field the source and target share
@@ -414,18 +482,15 @@ def create_purchase_receipt(hiring_receipt_name):
 
 	for row in hr.timesheets:
 		line = _pr_line_values(row, hiring_contract=hr.hiring_contract, purchase_order=hr.purchase_order)
-		# A Monthly row's PR line is in "Month" units, which won't match
-		# the PO item's own UOM (whatever real unit — e.g. "Nos" — the
-		# contract was raised in) — ERPNext's PR-vs-PO validation enforces
-		# UOM equality whenever purchase_order_item is set, so that
-		# per-line reference is left out for Monthly rows. The parent
-		# purchase_order link is kept either way for traceability.
-		po_item_name = (
-			po_items_by_unit.get((row.equipment, (row.equipment_description or "").strip()))
+		# Each PR line is linked to its PO line (received qty on the PO, and required by the PR
+		# validation). ERPNext requires the same UOM on both, so a line whose UOM differs from
+		# the PO line's (e.g. a Monthly row against a PO raised in "Nos") stays unlinked.
+		po_item = (
+			po_items_by_reg_no.get((row.equipment, norm(row.get("vehicle_number"))))
+			or po_items_by_unit.get((row.equipment, (row.equipment_description or "").strip()))
 			or po_items_by_item_code.get(row.equipment)
-			if row.billing_frequency != "Monthly"
-			else None
 		)
+		po_item_name = po_item.name if po_item and po_item.uom == line["uom"] else None
 		pr.append(
 			"items",
 			{

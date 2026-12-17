@@ -89,8 +89,17 @@ def get_po_contract_units(purchase_order):
 	rows = frappe.get_all(
 		"Purchase Order Item",
 		filters={"parent": purchase_order},
-		fields=["item_code", "item_name", "description", "custom_vendor_contract", "custom_reg_no", "blanket_order"],
+		fields=[
+			"item_code",
+			"item_name",
+			"description",
+			"custom_vendor_contract",
+			"custom_reg_no",
+			"blanket_order",
+			"cost_center",
+		],
 	)
+	po_cost_center = frappe.db.get_value("Purchase Order", purchase_order, "cost_center")
 
 	units = []
 	contract_items_cache = {}
@@ -132,6 +141,8 @@ def get_po_contract_units(purchase_order):
 						"equipment": row.item_code,
 						"equipment_name": row.item_name,
 						"vendor_contract": row.custom_vendor_contract,
+						# the PO row's cost center (else the PO's) -- the Equipment Timesheet row takes it
+						"cost_center": row.cost_center or po_cost_center,
 					}
 				)
 			)

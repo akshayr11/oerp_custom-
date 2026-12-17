@@ -313,17 +313,22 @@ def po_guard(doc,method=None):
 
 
 class PurchaseOrderVariationMixin:
-    """The uploaded tax mixin is not registered in its hooks.py. Apply its
-    existing helper for varied-contract BO rows before ERPNext computes taxes.
-    Ordinary orders retain their existing behavior.
+    """Rows from a Blanket Order (contract PO) get exactly the tax of the Blanket Order row -
+    none if it has none - instead of the Item's default tax. Runs right after ERPNext's
+    set_missing_item_details (which fills the Item default) and before taxes are computed.
     """
     def set_missing_item_details(self,for_validate=False):
         super().set_missing_item_details(for_validate)
-        if not any(cv.managed(cv.root_for_contract(bo_contract(r.get('blanket_order'))))
-                   for r in self.get('items') or [] if r.get('blanket_order')):
+        if not any(r.get('blanket_order') for r in self.get('items') or []):
             return
         from oerp_custom.overrides.purchase_order import apply_blanket_order_item_tax
         apply_blanket_order_item_tax(self)
+
+    def calculate_taxes_and_totals(self):
+        if not any(r.get('blanket_order') for r in self.get('items') or []):
+            return super().calculate_taxes_and_totals()
+        from oerp_custom.overrides.purchase_order import calculate_contract_taxes_and_totals
+        calculate_contract_taxes_and_totals(self)
 
 
 @frappe.whitelist()

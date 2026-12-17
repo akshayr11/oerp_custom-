@@ -33,6 +33,14 @@ frappe.ui.form.on("Hiring Receipt", {
 		});
 	},
 
+	purchase_order(frm) {
+		set_contract_details(frm);
+	},
+
+	hiring_contract(frm) {
+		set_contract_details(frm);
+	},
+
 	refresh(frm) {
 		if ((frm.doc.hiring_contract || frm.doc.purchase_order) && frm.doc.service_month && frm.doc.service_year) {
 			frm.add_custom_button(__("Timesheets"), () => get_timesheets(frm), __("Get Items From"));
@@ -180,4 +188,17 @@ function update_totals(frm) {
 	frm.set_value("net_amount", net_amount);
 	frm.set_value("total_vat_amount", totals.vat);
 	frm.set_value("grand_total", net_amount + totals.vat);
+}
+
+// Vendor, payment term, dates and Contract Value: from the Hiring Contract, or for a Purchase
+// Order from its Vendor Contract (re-set on save by HiringReceipt.set_contract_details).
+function set_contract_details(frm) {
+	if (!frm.doc.purchase_order && !frm.doc.hiring_contract) return;
+	frappe.call({
+		method: "oerp_custom.overrides.hiring_receipt.get_contract_details",
+		args: { purchase_order: frm.doc.purchase_order, hiring_contract: frm.doc.hiring_contract },
+		callback(r) {
+			Object.entries(r.message || {}).forEach(([fieldname, value]) => frm.set_value(fieldname, value));
+		},
+	});
 }
