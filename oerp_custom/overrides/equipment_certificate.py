@@ -335,3 +335,69 @@ def migrate_to_table():
 
 	frappe.db.commit()
 	print(f"Done: {len(old)} certificate document(s) of {len(by_equipment)} equipment")
+
+
+@frappe.whitelist()
+def get_equipment_register_details(equipment_register):
+    if not equipment_register:
+        return {}
+
+    register = frappe.get_doc(
+        "Equipment Register",
+        equipment_register
+    )
+
+    register.check_permission("read")
+
+    if register.disabled:
+        frappe.throw(_("The selected equipment is disabled."))
+
+    equipment = ""
+    vehicle_number = ""
+
+    if register.equipment_source == "Owned":
+        asset = frappe.get_doc("Asset", register.asset)
+        asset.check_permission("read")
+
+        equipment = asset.item_code
+        vehicle_number = asset.get("custom_vehicle_number") or ""
+
+    elif register.equipment_source == "Hired":
+        contract = frappe.get_doc(
+            "Vendor Contract",
+            register.vendor_contract
+        )
+
+        contract.check_permission("read")
+
+        if (
+            contract.docstatus != 1
+            or contract.service_type != "Hiring"
+            or contract.custom_contract_status != "Active"
+        ):
+            frappe.throw(_("The Hiring Vendor Contract is not active."))
+
+        item = next(
+            (
+                row for row in contract.vendor_contract_items_table
+                if row.name == register.vendor_contract_item
+            ),
+            None
+        )
+
+        if not item or not item.reg_no:
+            frappe.throw(_("The selected hired equipment is not available."))
+
+        equipment = item.item
+        vehicle_number = item.reg_no
+
+    else:
+        frappe.throw(_("Invalid Equipment Source."))
+
+    return {
+        "equipment": equipment,
+        "equipment_name": register.equipment_name,
+        "vehicle_number": vehicle_number,
+        "equipment_source": register.equipment_source
+    }
+

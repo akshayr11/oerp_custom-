@@ -72,6 +72,10 @@ doctype_js = {
     "Sales Invoice": "public/js/sales_invoice.js",
     "Stock Entry": "public/js/stock_entry.js",
     "Asset Movement": "public/js/asset_movement.js",
+    "Complaint Maintenance Registration": "public/js/complaint_maintenance_registration.js",
+    "Fleet MS Job Card": "public/js/fleet_ms_job_card.js",
+    "Fleet Meter Reading": "public/js/fleet_meter_reading.js",
+    "Fleet Maintenance Plan Assignment": "public/js/fleet_maintenance_plan_assignment.js",
 }
 
 # Data records this app depends on but that don't live in any doctype/*.json
@@ -128,7 +132,9 @@ doc_events = {
             "oerp_custom.overrides.material_request_contract.validate_mr_contract_type",
             "oerp_custom.doctype_functions.contract_variation.validate_variation_draft",
             "oerp_custom.doctype_functions.contract_variation.validate_contract_variation_allowed",
+            "oerp_custom.doctype_functions.contract_variation.set_variation_mr_type",
         ],
+        "before_validate": "oerp_custom.doctype_functions.contract_variation.set_variation_mr_type",
         "before_submit": [
             "oerp_custom.doctype_functions.contract_variation.before_submit_variation",
         ],
@@ -262,6 +268,22 @@ doc_events = {
             "oerp_custom.doctype_functions.contract_variation_integration.guard_history_update",
         ],
     },
+    # fleet_ms: Vehicle or Other Equipment (Equipment Register without a fleet)
+    "Complaint Maintenance Registration": {
+        "validate": "oerp_custom.overrides.complaint_maintenance.validate",
+    },
+    "Fleet MS Job Card": {
+        "validate": "oerp_custom.overrides.complaint_maintenance.validate_job_card",
+    },
+    "Fleet Meter Reading": {
+        "validate": "oerp_custom.overrides.complaint_maintenance.validate_meter_reading",
+    },
+    "Fleet Maintenance Plan Assignment": {
+        "validate": "oerp_custom.overrides.complaint_maintenance.validate_plan_assignment",
+    },
+    "Fleet Notification": {
+        "validate": "oerp_custom.overrides.complaint_maintenance.validate_notification",
+    },
 }
 
 fixtures = [
@@ -357,6 +379,8 @@ extend_doctype_class = {
     'Purchase Order': ['oerp_custom.doctype_functions.contract_variation_integration.PurchaseOrderVariationMixin'],
     'Blanket Order': ['oerp_custom.overrides.blanket_order.BlanketOrderHiringMixin'],
     'Purchase Invoice': ['oerp_custom.overrides.purchase_invoice.PurchaseInvoiceDirectMixin'],
+    'Complaint Maintenance Registration': ['oerp_custom.overrides.complaint_maintenance.ComplaintMaintenanceEquipmentMixin'],
+    'Fleet Maintenance Plan Assignment': ['oerp_custom.overrides.complaint_maintenance.FleetMaintenancePlanAssignmentEquipmentMixin'],
 }
 
 scheduler_events = {
@@ -583,4 +607,5 @@ override_doctype_dashboards = {
 after_migrate = [
     'oerp_custom.oerp_custom.custom_dt.contract_variation_fields.sync_contract_variation_fields',
     'oerp_custom.overrides.vendor_contract.ensure_blanket_order_fields',
+    'oerp_custom.overrides.complaint_maintenance.setup_complaint_maintenance_fields',
 ]

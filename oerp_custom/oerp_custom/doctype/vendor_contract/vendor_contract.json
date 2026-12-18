@@ -201,13 +201,13 @@
    "options": "Cost Center"
   },
   {
+   "allow_on_submit": 1,
    "depends_on": "eval:doc.service_type=='Hiring'",
+   "description": "Normal working hours per day. In the Equipment Timesheet, hours above this are OT and the shortfall below it is Breakdown.",
    "fieldname": "total_operational_hours",
    "fieldtype": "Float",
    "label": "Total Operational Hours",
-   "mandatory_depends_on": "eval:doc.service_type=='Hiring'",
-   "allow_on_submit": 1,
-   "description": "Normal working hours per day. In the Equipment Timesheet, hours above this are OT and the shortfall below it is Breakdown."
+   "mandatory_depends_on": "eval:doc.service_type=='Hiring'"
   },
   {
    "fieldname": "items_section",
@@ -329,6 +329,7 @@
    "mandatory_depends_on": "eval:doc.pbg_applicable=='Yes'"
   },
   {
+   "default": "0",
    "depends_on": "eval:doc.pbg_applicable=='Yes'",
    "fieldname": "pbg_attached",
    "fieldtype": "Check",
@@ -380,6 +381,7 @@
    "mandatory_depends_on": "eval:doc.abg_applicable=='Yes'"
   },
   {
+   "default": "0",
    "depends_on": "eval:doc.abg_applicable=='Yes'",
    "fieldname": "abg_attached",
    "fieldtype": "Check",
@@ -472,6 +474,7 @@
   {
    "fieldname": "gl_account",
    "fieldtype": "Link",
+   "hidden": 1,
    "label": "GL Account",
    "options": "Account"
   },
@@ -531,7 +534,7 @@
    "link_fieldname": "custom_vendor_contract"
   }
  ],
- "modified": "2026-12-16 18:00:00.000000",
+ "modified": "2026-12-17 13:42:32.530698",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Vendor Contract",

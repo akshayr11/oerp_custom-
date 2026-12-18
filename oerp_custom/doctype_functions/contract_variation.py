@@ -649,3 +649,8 @@ def validate_contract_variation_allowed(doc, method=None):
         frappe.throw(
             _("Vendor Contract is mandatory for a contract variation.")
         )
+
+
+def set_variation_mr_type(doc, method=None):
+    if cint(doc.get("custom_is_contract_variation")):
+        doc.custom_mr_type = "Variation"
