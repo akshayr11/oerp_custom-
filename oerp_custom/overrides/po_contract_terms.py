@@ -9,9 +9,12 @@ the contract's WHT, Training Levy, PBG / ABG, Volume Discount, LD, Payment Terms
 Delivery / Service Location onto it (read-only on the form: the contract is the source). A PO
 without a contract keeps what was entered by hand.
 
-PBG / ABG = Yes: the PO creator attaches the guarantee and ticks the confirmation before the PO
-can be saved. Incoterm is for Purchase orders only: cleared on a Service order (Purchase Type
-Service, or a Service / Hiring contract).
+PBG / ABG = Yes: the guarantee document and its confirmation come from the contract (Frappe then
+attaches the file to the PO as well, so PO users can open it). Only for a contract without the
+document does the PO creator attach it and tick the confirmation before the PO can be saved.
+
+Incoterm is for Purchase orders only: cleared on a Service order (Purchase Type Service, or a
+Service / Hiring contract).
 """
 
 import frappe
@@ -33,6 +36,14 @@ TERMS = {
 	"custom_payment_term": "payment_term",
 	"custom_delivery_location": "delivery_location",
 	"incoterm": "incoterm",
+}
+# PO field -> Vendor Contract field: the guarantee documents. Copied only when the contract has
+# them (a contract from before PBG / ABG had to be attached there keeps the PO's own).
+ATTACHMENTS = {
+	"custom_pbg_attachment": "pbg_attachment",
+	"custom_pbg_attached": "pbg_attached",
+	"custom_abg_attachment": "abg_attachment",
+	"custom_abg_attached": "abg_attached",
 }
 # Yes/No -> the PO fields that go with it
 DEPENDENT = {
@@ -68,8 +79,19 @@ def get_contract_terms(vendor_contract):
 	frappe.has_permission("Vendor Contract", "read", vendor_contract, throw=True)
 	meta = frappe.get_meta("Vendor Contract")
 	fields = [f for f in TERMS.values() if meta.has_field(f)]
-	values = frappe.db.get_value("Vendor Contract", vendor_contract, fields + ["service_type"], as_dict=True) or {}
+	attachment_fields = [f for f in ATTACHMENTS.values() if meta.has_field(f)]
+	values = (
+		frappe.db.get_value(
+			"Vendor Contract", vendor_contract, fields + attachment_fields + ["service_type"], as_dict=True
+		)
+		or {}
+	)
 	terms = {po_field: values.get(vc_field) for po_field, vc_field in TERMS.items() if vc_field in fields}
+	# PBG / ABG document and its confirmation, when the contract has the document
+	for prefix, vc_prefix in (("custom_pbg", "pbg"), ("custom_abg", "abg")):
+		if values.get(f"{vc_prefix}_attachment"):
+			terms[f"{prefix}_attachment"] = values[f"{vc_prefix}_attachment"]
+			terms[f"{prefix}_attached"] = cint(values.get(f"{vc_prefix}_attached"))
 	terms["custom_contract_ref"] = vendor_contract
 	terms["service_type"] = values.get("service_type")
 	return terms

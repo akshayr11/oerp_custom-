@@ -43,6 +43,39 @@ frappe.ui.form.on("Fuel Card Transaction", {
 	quantity(frm) {
 		update_preview(frm);
 	},
+    async equipment(frm) {
+        const equipment = frm.doc.equipment;
+
+        if (!equipment) {
+            await frm.set_value({
+                equipment_name: "",
+                vehicle_number: "",
+                location: ""
+            });
+
+            return;
+        }
+
+        const r = await frappe.call({
+            method: "oerp_custom.overrides.fuel_card_transaction.get_equipment_details",
+            args: {
+                equipment: equipment
+            }
+        });
+
+        if (
+            !r.message ||
+            frm.doc.equipment !== equipment
+        ) {
+            return;
+        }
+
+        await frm.set_value({
+            equipment_name: r.message.equipment_name,
+            vehicle_number: r.message.vehicle_number,
+            location: r.message.location
+        });
+    },
 });
 
 function update_preview(frm) {

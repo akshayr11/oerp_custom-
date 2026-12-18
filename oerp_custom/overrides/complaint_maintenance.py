@@ -316,6 +316,25 @@ def setup_meter_reading_fields():
         },
         update=True,
     )
+    if frappe.db.exists("DocType", "Equipment Register"):
+        create_custom_fields(
+            {
+                "Equipment Register": [
+                    {
+                        "fieldname": "custom_meter_type",
+                        "label": "Meter Type",
+                        "fieldtype": "Select",
+                        "options": "\n" + "\n".join(METER_TYPES),
+                        "insert_after": "reg_no",
+                        # owned equipment takes it from its Asset
+                        "depends_on": "eval:doc.equipment_source=='Hired'",
+                        "in_list_view": 1,
+                        "description": "KM: odometer reading. Hours: hour meter reading.",
+                    }
+                ]
+            },
+            update=True,
+        )
     if not frappe.db.exists("DocType", METER_READING):
         return
 
@@ -506,6 +525,15 @@ def _meter_asset(reading_for, fleet_vehicle=None, equipment=None):
     return fleet_vehicle and frappe.db.get_value("Fleet Vehicle", fleet_vehicle, "vehicle")
 
 
+def _meter_type(reading_for, asset=None, equipment=None):
+    """KM / Hours: the Asset's; hired equipment (no Asset) has it on the Equipment Register."""
+    if asset:
+        return frappe.db.get_value("Asset", asset, "custom_meter_type") or None
+    if reading_for == EQUIPMENT and equipment:
+        return frappe.db.get_value("Equipment Register", equipment, "custom_meter_type") or None
+    return None
+
+
 def _previous_reading(reading_for, fleet_vehicle=None, equipment=None, exclude=None):
     filters = {"docstatus": 1}
     if reading_for == EQUIPMENT:
@@ -532,7 +560,7 @@ def get_meter_details(reading_for=None, fleet_vehicle=None, equipment=None, excl
     asset = _meter_asset(reading_for, fleet_vehicle, equipment)
     return {
         "asset": asset or None,
-        "meter_type": (asset and frappe.db.get_value("Asset", asset, "custom_meter_type")) or None,
+        "meter_type": _meter_type(reading_for, asset, equipment),
         "previous_reading": _previous_reading(reading_for, fleet_vehicle, equipment, exclude),
     }
 
@@ -552,14 +580,27 @@ def validate_meter_reading(doc, method=None):
             frappe.throw(_("Please select the Equipment."), title=_("Equipment Required"))
 
     doc.custom_asset = _meter_asset(doc.custom_reading_for, doc.fleet_vehicle, doc.get("custom_equipment")) or None
-    doc.custom_meter_type = (
-        doc.custom_asset and frappe.db.get_value("Asset", doc.custom_asset, "custom_meter_type")
-    ) or None
+    doc.custom_meter_type = _meter_type(doc.custom_reading_for, doc.custom_asset, doc.get("custom_equipment"))
+
+
+def _fill_job_card_tasks(doc):
+    """fleet_ms copies the Maintenance Plan's tasks (Fleet Notification > Accept) into the
+    Fleet Task row's `task`, which the site has hidden; the visible column is the
+    custom_tasks link. Show the plan's task there."""
+    if not frappe.get_meta("Fleet Task").has_field("custom_tasks"):
+        return
+    for row in doc.get("task") or []:
+        if row.get("custom_tasks"):
+            continue
+        task = row.get("task_name") or row.get("task")
+        if task and frappe.db.exists("Maintanance Task", task):
+            row.custom_tasks = task
 
 
 def validate_job_card(doc, method=None):
     """Job Card takes Vehicle / Equipment from its Inspection; a Repair Inventory
     job card made from scrap items takes it from the job card it is based on."""
+    _fill_job_card_tasks(doc)
     source = None
     if doc.get("inspection_id"):
         source = frappe.db.get_value(INSPECTION, doc.inspection_id, EQUIPMENT_FIELDS, as_dict=True)

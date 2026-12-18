@@ -186,8 +186,17 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
- "links": [],
- "modified": "2026-12-16 15:46:45.708602",
+ "links": [
+  {
+   "group": "Billing",
+   "link_doctype": "Hiring Receipt",
+   "link_fieldname": "timesheet",
+   "is_child_table": 1,
+   "parent_doctype": "Hiring Receipt",
+   "table_fieldname": "timesheets"
+  }
+ ],
+ "modified": "2026-12-18 15:27:27.433543",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Equipment Timesheet",

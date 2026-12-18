@@ -401,3 +401,29 @@ def get_equipment_register_details(equipment_register):
         "equipment_source": register.equipment_source
     }
 
+@frappe.whitelist()
+def get_certificate_for_renewal(equipment_certificate):
+    doc = frappe.get_doc(
+        "Equipment Certificate",
+        equipment_certificate
+    )
+
+    doc.check_permission("read")
+
+    return {
+        "certificate": doc.name,
+        "equipment": doc.equipment,
+        "equipment_name": doc.equipment_name,
+        "vehicle_number": doc.vehicle_number,
+        "rows": [
+            {
+                "name": row.name,
+                "certificate_type": row.certificate_type,
+                "certificate_number": row.certificate_number,
+                "issue_date": row.issue_date,
+                "expiry_date": row.expiry_date,
+                "status": row.status
+            }
+            for row in doc.certificates
+        ]
+    }

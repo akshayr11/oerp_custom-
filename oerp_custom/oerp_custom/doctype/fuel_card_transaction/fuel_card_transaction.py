@@ -6,11 +6,11 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
-from oerp_custom.overrides.fuel_card_transaction import get_balance_before, get_fuel_price_for_card
-
+from oerp_custom.overrides.fuel_card_transaction import get_balance_before, get_fuel_price_for_card,get_equipment_details
 
 class FuelCardTransaction(Document):
 	def validate(self):
+		self.set_equipment_details()
 		self.fuel_price = get_fuel_price_for_card(self.fuel_card, self.transaction_date)
 
 		balance_before = get_balance_before(self.fuel_card, self.transaction_date, exclude_name=self.name)
@@ -30,3 +30,15 @@ class FuelCardTransaction(Document):
 			)
 
 		self.balance_quantity = balance_before - flt(self.quantity)
+
+	def set_equipment_details(self):
+		if not self.equipment:
+			frappe.throw(_("Please select Equipment."))
+
+		details = get_equipment_details(self.equipment)
+
+		self.equipment_name = details["equipment_name"]
+		self.vehicle_number = details["vehicle_number"]
+		self.location = details["location"]
+
+

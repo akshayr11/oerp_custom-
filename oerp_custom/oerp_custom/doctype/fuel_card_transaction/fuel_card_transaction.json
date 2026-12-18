@@ -2,7 +2,7 @@
  "actions": [],
  "allow_rename": 1,
  "autoname": "naming_series:",
- "creation": "2026-09-28 00:00:00.000000",
+ "creation": "2026-09-28 00:00:00",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -132,7 +132,7 @@
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Equipment",
-   "options": "Item",
+   "options": "Equipment Register",
    "reqd": 1
   },
   {
@@ -140,21 +140,19 @@
    "fieldtype": "Column Break"
   },
   {
-   "fetch_from": "equipment.item_name",
+   "fetch_from": "equipment.equipment_name",
    "fieldname": "equipment_name",
    "fieldtype": "Data",
    "label": "Equipment Name",
    "read_only": 1
   },
   {
-   "fetch_from": "equipment.custom_vehicle_number",
    "fieldname": "vehicle_number",
    "fieldtype": "Data",
    "label": "Vehicle/Reg Number",
    "read_only": 1
   },
   {
-   "fetch_from": "equipment.custom_location",
    "fieldname": "location",
    "fieldtype": "Data",
    "label": "Location",
@@ -234,6 +232,8 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
+ "modified": "2026-12-18 14:21:17.555225",
+ "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Fuel Card Transaction",
  "naming_rule": "By \"Naming Series\" field",

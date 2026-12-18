@@ -269,8 +269,14 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
- "links": [],
- "modified": "2026-12-16 16:00:39.432331",
+ "links": [
+  {
+   "group": "Receipt",
+   "link_doctype": "Purchase Receipt",
+   "link_fieldname": "custom_hiring_receipt"
+  }
+ ],
+ "modified": "2026-12-18 15:27:27.433543",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Hiring Receipt",
