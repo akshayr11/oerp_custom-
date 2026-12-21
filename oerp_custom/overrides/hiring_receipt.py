@@ -405,6 +405,15 @@ def _get_item_vat_rate(item_code, company):
 	return sum(flt(r) for r in rates)
 
 
+@frappe.whitelist()
+def get_company(hiring_contract=None, purchase_order=None):
+	"""Company shown on an Equipment Timesheet / Hiring Receipt: the Purchase Order's, or for a
+	Hiring Contract the company of its Fleet Hiring Request's cost center."""
+	if not (hiring_contract or purchase_order):
+		return None
+	return _get_company(hiring_contract=hiring_contract, purchase_order=purchase_order)
+
+
 def _get_company(hiring_contract=None, purchase_order=None):
 	if purchase_order:
 		# Purchase Order already carries its own Company directly -- no Fleet

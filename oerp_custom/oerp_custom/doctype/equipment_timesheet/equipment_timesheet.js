@@ -15,6 +15,10 @@ frappe.ui.form.on("Equipment Timesheet", {
 		}));
 	},
 
+	onload(frm) {
+		if (frm.is_new()) set_company(frm);
+	},
+
 	refresh(frm) {
 		// Purchase Order timesheets take each row's cost center from the PO item (set on save).
 		frm.fields_dict.details.grid.update_docfield_property("cost_center", "read_only", frm.doc.purchase_order ? 1 : 0);
@@ -47,11 +51,13 @@ frappe.ui.form.on("Equipment Timesheet", {
 	hiring_contract(frm) {
 		frm._contract_threshold = undefined;
 		frm._monthly_equipment_set = undefined;
+		set_company(frm);
 		frm.refresh();
 	},
 
 	purchase_order(frm) {
 		frm._po_units = undefined;
+		set_company(frm);
 		frm.refresh();
 	},
 
@@ -67,6 +73,23 @@ frappe.ui.form.on("Equipment Timesheet", {
 		recalculate_all_rows(frm);
 	},
 });
+
+// Company of the Purchase Order / Contract (set again on save). A new form otherwise starts with
+// the user's default company, which may not be the contract's.
+function set_company(frm) {
+	const { hiring_contract, purchase_order } = frm.doc;
+	if (!hiring_contract && !purchase_order) {
+		frm.set_value("company", null);
+		return;
+	}
+	frappe
+		.xcall("oerp_custom.overrides.hiring_receipt.get_company", { hiring_contract, purchase_order })
+		.then((company) => {
+			// changed again while the call was in flight
+			if (frm.doc.hiring_contract !== hiring_contract || frm.doc.purchase_order !== purchase_order) return;
+			frm.set_value("company", company || null);
+		});
+}
 
 // equipment + Vehicle Reg. No. together identify a hired unit
 function unit_key(equipment, vehicle_number) {

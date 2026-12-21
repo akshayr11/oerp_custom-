@@ -19,10 +19,11 @@ class HiringReceipt(Document):
 		self.validate_rejection_remarks()
 
 	def set_contract_details(self):
-		"""Vendor, payment term, contract dates and Contract Value (total value of the contract) --
+		"""Company, vendor, payment term, contract dates and Contract Value (total value of the contract) --
 		from the Hiring Contract, or for a Purchase Order from its Vendor Contract."""
-		from oerp_custom.overrides.hiring_receipt import get_contract_details
+		from oerp_custom.overrides.hiring_receipt import get_company, get_contract_details
 
+		self.company = get_company(hiring_contract=self.hiring_contract, purchase_order=self.purchase_order)
 		self.update(get_contract_details(purchase_order=self.purchase_order, hiring_contract=self.hiring_contract))
 
 	def validate_units(self):

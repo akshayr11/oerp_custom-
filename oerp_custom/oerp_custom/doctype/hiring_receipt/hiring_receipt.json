@@ -13,6 +13,7 @@
   "hiring_contract",
   "purchase_order",
   "column_break_1",
+  "company",
   "vendor_name",
   "payment_term",
   "section_break_contract_details",
@@ -84,6 +85,15 @@
   {
    "fieldname": "column_break_1",
    "fieldtype": "Column Break"
+  },
+  {
+   "description": "From the Contract / Purchase Order",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1
   },
   {
    "fetch_from": "hiring_contract.vendor_name",
@@ -276,7 +286,7 @@
    "link_fieldname": "custom_hiring_receipt"
   }
  ],
- "modified": "2026-12-18 15:27:27.433543",
+ "modified": "2026-12-21 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Hiring Receipt",

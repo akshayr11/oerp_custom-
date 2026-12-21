@@ -8,7 +8,8 @@ A hired unit has one register entry per contract, so the entries of a company wi
 Registration No are one unit here: its history includes what was recorded under an earlier
 (now disabled) entry.
 
-- Certificate: Equipment Certificate rows whose validity overlaps the period.
+- Certificate: Equipment Certificate rows whose validity overlaps the period. Also shown together in
+  the Certificate Details section above the table.
 - Certificate Renewal: submitted renewals dated in the period (a renewal overwrites the dates on the
   certificate, so this is where the earlier validity is kept).
 - Maintenance: Fleet MS Job Cards dated in the period, made for the equipment or for its Fleet Vehicle.
@@ -46,8 +47,7 @@ def execute(filters=None):
 			)
 			data.append(record)
 
-	message = get_card(units[0], filters) if filters.equipment else None
-	return get_columns(), data, message
+	return get_columns(), data, get_message(units, filters)
 
 
 def norm(value):
@@ -163,6 +163,8 @@ def add_certificates(units, filters):
 				date=row.issue_date,
 				valid_until=row.expiry_date,
 				details=join(row.certificate_type, row.certificate_number),
+				certificate_type=row.certificate_type,
+				certificate_number=row.certificate_number,
 				status=row.status,
 				remarks=row.remarks,
 			)
@@ -257,7 +259,45 @@ def join(*parts):
 	return " - ".join(cstr(p) for p in parts if p)
 
 
-def get_card(unit, filters):
+def get_message(units, filters):
+	card = get_card(units[0]) if filters.equipment else ""
+	return f"""<div>
+		<h4>{_("HISTORY CARD OF EQUIPMENT")}</h4>
+		<p>{_("From")}: {formatdate(filters.from_date)} &nbsp;&nbsp; {_("To")}: {formatdate(filters.to_date)}</p>
+		{card}
+		<h5 style="margin-top: 15px;">{_("Certificate Details")}</h5>
+		{get_certificate_table(units, show_equipment=not filters.equipment)}
+		<h5 style="margin-top: 15px;">{_("Certificates, Services and Maintenance")}</h5>
+	</div>"""
+
+
+def get_certificate_table(units, show_equipment):
+	headers = [_("Certificate Type"), _("Certificate Number"), _("Issue Date"), _("Expiry Date"), _("Status")]
+	if show_equipment:
+		headers = [_("Equipment"), _("Registration No"), *headers]
+	rows = []
+	for unit in units:
+		for r in unit.records:
+			if r.doc_type != "Equipment Certificate":
+				continue
+			row = [
+				r.certificate_type,
+				r.certificate_number,
+				formatdate(r.date) if r.date else "",
+				formatdate(r.valid_until) if r.valid_until else "",
+				r.status,
+			]
+			rows.append([unit.equipment_name, unit.display_reg_no, *row] if show_equipment else row)
+	head = "".join(f"<td><b>{h}</b></td>" for h in headers)
+	body = "".join(
+		"<tr>" + "".join(f"<td>{escape_html(cstr(value))}</td>" for value in row) + "</tr>" for row in rows
+	)
+	if not rows:
+		body = f"<tr><td colspan='{len(headers)}'>{_('No certificates found')}</td></tr>"
+	return f'<table class="table table-bordered"><tr>{head}</tr>{body}</table>'
+
+
+def get_card(unit):
 	rows = [
 		(_("Equipment"), unit.equipment_name),
 		(_("Type"), unit.category),
@@ -281,11 +321,7 @@ def get_card(unit, filters):
 	html = "".join(
 		f"<tr><td><b>{label}</b></td><td>{escape_html(cstr(value))}</td></tr>" for label, value in rows if value
 	)
-	return f"""<div>
-		<h4>{_("HISTORY CARD OF EQUIPMENT")}</h4>
-		<p>{_("From")}: {formatdate(filters.from_date)} &nbsp;&nbsp; {_("To")}: {formatdate(filters.to_date)}</p>
-		<table class="table table-bordered" style="width: 60%">{html}</table>
-	</div>"""
+	return f'<table class="table table-bordered" style="width: 60%">{html}</table>'
 
 
 def get_columns():

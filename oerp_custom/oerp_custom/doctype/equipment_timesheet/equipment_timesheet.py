@@ -50,6 +50,7 @@ class EquipmentTimesheet(Document):
 		from oerp_custom.overrides.hiring_vehicle import validate_single_source
 
 		validate_single_source(self)
+		self.set_company()
 		self.set_month_label()
 		units = self.resolve_units()
 		self.set_contract_units(units)
@@ -130,6 +131,11 @@ class EquipmentTimesheet(Document):
 			).format(row.idx, frappe.get_desk_link(doctype, name) if name else _(doctype)),
 			title=_("Total Operational Hours Missing"),
 		)
+
+	def set_company(self):
+		from oerp_custom.overrides.hiring_receipt import get_company
+
+		self.company = get_company(hiring_contract=self.hiring_contract, purchase_order=self.purchase_order)
 
 	def set_month_label(self):
 		if self.service_from_date:

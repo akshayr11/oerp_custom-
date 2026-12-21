@@ -16,7 +16,7 @@ import frappe
 from frappe import _
 from frappe.utils import getdate
 
-from oerp_custom.overrides.hiring_receipt import get_row_details
+from oerp_custom.overrides.hiring_receipt import get_company, get_row_details
 from oerp_custom.overrides.hiring_vehicle import get_po_units_with_thresholds
 
 
@@ -30,6 +30,7 @@ def create_hiring_receipt(source_name):
 	hr = frappe.new_doc("Hiring Receipt")
 	hr.hiring_contract = source.hiring_contract
 	hr.purchase_order = source.purchase_order
+	hr.company = get_company(hiring_contract=source.hiring_contract, purchase_order=source.purchase_order)
 	date = getdate(source.service_from_date)
 	hr.service_month = date.strftime("%B")
 	hr.service_year = date.year
@@ -71,6 +72,7 @@ def make_equipment_timesheet_from_po(source_name):
 
 	ts = frappe.new_doc("Equipment Timesheet")
 	ts.purchase_order = po.name
+	ts.company = po.company
 	ts.vendor_contract = units[0]["vendor_contract"]
 	ts.blanket_order = next((r.blanket_order for r in po.items if r.get("blanket_order")), None)
 	for unit in units:
@@ -94,6 +96,7 @@ def make_hiring_receipt_from_po(source_name):
 
 	hr = frappe.new_doc("Hiring Receipt")
 	hr.purchase_order = po.name
+	hr.company = po.company
 	return hr
 
 

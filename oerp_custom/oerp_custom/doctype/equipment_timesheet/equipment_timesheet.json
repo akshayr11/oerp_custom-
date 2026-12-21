@@ -16,6 +16,7 @@
   "vendor_contract",
   "blanket_order",
   "column_break_1",
+  "company",
   "month",
   "section_break_period",
   "service_from_date",
@@ -96,6 +97,15 @@
   {
    "fieldname": "column_break_1",
    "fieldtype": "Column Break"
+  },
+  {
+   "description": "From the Contract / Purchase Order",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1
   },
   {
    "fieldname": "month",
@@ -196,7 +206,7 @@
    "table_fieldname": "timesheets"
   }
  ],
- "modified": "2026-12-18 15:27:27.433543",
+ "modified": "2026-12-21 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Equipment Timesheet",

@@ -33,11 +33,17 @@ frappe.ui.form.on("Hiring Receipt", {
 		});
 	},
 
+	onload(frm) {
+		if (frm.is_new()) set_company(frm);
+	},
+
 	purchase_order(frm) {
+		set_company(frm);
 		set_contract_details(frm);
 	},
 
 	hiring_contract(frm) {
+		set_company(frm);
 		set_contract_details(frm);
 	},
 
@@ -188,6 +194,23 @@ function update_totals(frm) {
 	frm.set_value("net_amount", net_amount);
 	frm.set_value("total_vat_amount", totals.vat);
 	frm.set_value("grand_total", net_amount + totals.vat);
+}
+
+// Company of the Purchase Order / Contract (set again on save). A new form otherwise starts with
+// the user's default company, which may not be the contract's.
+function set_company(frm) {
+	const { hiring_contract, purchase_order } = frm.doc;
+	if (!hiring_contract && !purchase_order) {
+		frm.set_value("company", null);
+		return;
+	}
+	frappe
+		.xcall("oerp_custom.overrides.hiring_receipt.get_company", { hiring_contract, purchase_order })
+		.then((company) => {
+			// changed again while the call was in flight
+			if (frm.doc.hiring_contract !== hiring_contract || frm.doc.purchase_order !== purchase_order) return;
+			frm.set_value("company", company || null);
+		});
 }
 
 // Vendor, payment term, dates and Contract Value: from the Hiring Contract, or for a Purchase
