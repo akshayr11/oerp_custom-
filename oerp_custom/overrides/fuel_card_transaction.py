@@ -163,7 +163,7 @@ def equipment_query(doctype, txt, searchfield, start, page_len, filters):
 
 
 @frappe.whitelist()
-def get_equipment_details(equipment):
+def get_equipment_details1(equipment):
     if not equipment:
         return {}
 
@@ -236,4 +236,208 @@ def get_equipment_details(equipment):
         frappe.throw(_("Invalid Equipment Source."))
 
     return details
+
+
+def get_assigned_equipment(fuel_card):
+    return frappe.get_all(
+        "Fuel Card Equipment",
+        filters={
+            "parent": fuel_card,
+            "parenttype": "Fuel Card Master",
+            "parentfield": "equipments"
+        },
+        pluck="equipment"
+    )
+
+
+@frappe.whitelist()
+def get_card_equipment(fuel_card):
+    if not fuel_card:
+        return []
+
+    card = frappe.get_doc("Fuel Card Master", fuel_card)
+    card.check_permission("read")
+
+    if card.status != "Active":
+        frappe.throw(_("The selected Fuel Card is not active."))
+
+    if card.is_open == "Yes":
+        return []
+
+    linked = get_assigned_equipment(fuel_card)
+
+    if not linked:
+        return []
+
+    return frappe.get_list(
+        "Equipment Register",
+        filters={
+            "name": ["in", linked],
+            "disabled": 0
+        },
+        pluck="name",
+        limit_page_length=0
+    )
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def equipment_query(doctype, txt, searchfield, start, page_len, filters):
+    filters = (
+        frappe.parse_json(filters)
+        if isinstance(filters, str)
+        else (filters or {})
+    )
+
+    fuel_card = filters.get("fuel_card")
+
+    if not fuel_card:
+        return []
+
+    card = frappe.get_doc("Fuel Card Master", fuel_card)
+    card.check_permission("read")
+
+    if card.status != "Active":
+        return []
+
+    equipment_filters = {
+        "disabled": 0
+    }
+
+    if card.is_open == "No":
+        linked = get_assigned_equipment(fuel_card)
+
+        if linked:
+            equipment_filters["name"] = ["in", linked]
+
+    return frappe.get_list(
+        "Equipment Register",
+        filters=equipment_filters,
+        or_filters=[
+            ["name", "like", f"%{txt}%"],
+            ["equipment_name", "like", f"%{txt}%"],
+            ["reg_no", "like", f"%{txt}%"]
+        ],
+        fields=[
+            "name",
+            "equipment_name",
+            "reg_no"
+        ],
+        order_by="equipment_name asc",
+        limit_start=start,
+        limit_page_length=page_len,
+        as_list=True
+    )
+
+
+def validate_card_equipment(fuel_card, equipment):
+    if not fuel_card:
+        frappe.throw(_("Fuel Card is required."))
+
+    if not equipment:
+        frappe.throw(_("Equipment is required."))
+
+    card = frappe.get_doc("Fuel Card Master", fuel_card)
+    card.check_permission("read")
+
+    if card.status != "Active":
+        frappe.throw(_("The selected Fuel Card is not active."))
+
+    if card.is_open == "Yes":
+        return
+
+    linked = get_assigned_equipment(fuel_card)
+
+    if linked and equipment not in linked:
+        frappe.throw(
+            _("The selected equipment is not assigned to Fuel Card {0}.").format(
+                frappe.bold(fuel_card)
+            )
+        )
+
+
+@frappe.whitelist()
+def get_equipment_details(equipment):
+    if not equipment:
+        return {}
+
+    register = frappe.get_doc(
+        "Equipment Register",
+        equipment
+    )
+
+    register.check_permission("read")
+
+    if register.disabled:
+        frappe.throw(_("The selected equipment is disabled."))
+
+    details = {
+        "equipment_name": register.equipment_name,
+        "vehicle_number": "",
+        "location": ""
+    }
+
+    if register.equipment_source == "Owned":
+        asset = frappe.get_doc("Asset", register.asset)
+
+        asset.check_permission("read")
+
+        if (
+            asset.docstatus != 1
+            or asset.status in ["Sold", "Scrapped", "Cancelled"]
+        ):
+            frappe.throw(_("The selected Asset is not available."))
+
+        details.update({
+            "vehicle_number": (
+                asset.get("custom_vehicle_number")
+                or register.reg_no
+                or ""
+            ),
+            "location": (
+                asset.get("custom_location")
+                or asset.get("location")
+                or ""
+            )
+        })
+
+    elif register.equipment_source == "Hired":
+        contract = frappe.get_doc(
+            "Vendor Contract",
+            register.vendor_contract
+        )
+
+        contract.check_permission("read")
+
+        if (
+            contract.docstatus != 1
+            or contract.service_type != "Hiring"
+            or contract.custom_contract_status != "Active"
+        ):
+            frappe.throw(
+                _("The Hiring Vendor Contract is not active.")
+            )
+
+        item = next(
+            (
+                row for row in contract.vendor_contract_items_table
+                if row.name == register.vendor_contract_item
+            ),
+            None
+        )
+
+        if not item or not item.reg_no:
+            frappe.throw(
+                _("The selected hired equipment is not available.")
+            )
+
+        details.update({
+            "vehicle_number": item.reg_no
+        })
+
+    else:
+        frappe.throw(_("Invalid Equipment Source."))
+
+    return details
+
 

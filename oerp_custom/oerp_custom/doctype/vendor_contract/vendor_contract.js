@@ -493,6 +493,16 @@ frappe.ui.form.on("Vendor Contract", {
                 filters: vc_item_filters(frm)
             })
         );
+
+        frm.set_query("cost_center", () => {
+            return {
+                filters: {
+                    company: frm.doc.company,
+                    is_group: 0,
+                    disabled: 0
+                }
+            };
+        });
     },
 
 
@@ -595,7 +605,8 @@ frappe.ui.form.on("Vendor Contract", {
 
     company(frm) {
         return set_contract_items_vat(frm);
-    }
+        frm.set_value("cost_center", "");
+},
 });
 
 frappe.ui.form.on("Vendor Contract Items Table", {

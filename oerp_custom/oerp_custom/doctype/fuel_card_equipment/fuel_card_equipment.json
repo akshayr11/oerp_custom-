@@ -8,22 +8,22 @@
   "equipment_name"
  ],
  "fields": [
-  {
-   "fieldname": "equipment",
-   "fieldtype": "Link",
-   "in_list_view": 1,
-   "label": "Equipment",
-   "options": "Item",
-   "reqd": 1
-  },
-  {
-   "fetch_from": "equipment.item_name",
-   "fieldname": "equipment_name",
-   "fieldtype": "Data",
-   "in_list_view": 1,
-   "label": "Equipment Name",
-   "read_only": 1
-  }
+   {
+    "fieldname": "equipment",
+    "fieldtype": "Link",
+    "in_list_view": 1,
+    "label": "Equipment",
+    "options": "Equipment Register",
+    "reqd": 1
+},
+{
+    "fetch_from": "equipment.equipment_name",
+    "fieldname": "equipment_name",
+    "fieldtype": "Data",
+    "in_list_view": 1,
+    "label": "Equipment Name",
+    "read_only": 1
+}
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,

@@ -67,6 +67,7 @@
    "fieldname": "frequency",
    "fieldtype": "Select",
    "label": "Billing Frequency",
+   "mandatory_depends_on": "eval:parent.service_type == \"Hiring\"",
    "options": "\nHourly\nDaily\nMonthly\nYearly"
   },
   {
@@ -112,7 +113,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-16 00:00:00.000000",
+ "modified": "2026-12-21 12:34:30.816947",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Vendor Contract Items Table",

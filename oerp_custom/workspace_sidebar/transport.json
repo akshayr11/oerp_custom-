@@ -21,6 +21,17 @@
   {
    "child": 0,
    "collapsible": 1,
+   "icon": "list",
+   "indent": 1,
+   "keep_closed": 1,
+   "label": "Hiring",
+   "link_type": "DocType",
+   "show_arrow": 1,
+   "type": "Section Break"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
    "label": "Vendor Contract",
@@ -30,7 +41,7 @@
    "type": "Link"
   },
   {
-   "child": 0,
+   "child": 1,
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
@@ -41,7 +52,7 @@
    "type": "Link"
   },
   {
-   "child": 0,
+   "child": 1,
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
@@ -52,9 +63,9 @@
    "type": "Link"
   },
   {
-   "child": 0,
+   "child": 1,
    "collapsible": 1,
-   "icon": "amphora",
+   "icon": "",
    "indent": 0,
    "keep_closed": 0,
    "label": "Equipment Timesheet",
@@ -64,9 +75,9 @@
    "type": "Link"
   },
   {
-   "child": 0,
+   "child": 1,
    "collapsible": 1,
-   "icon": "receipt",
+   "icon": "",
    "indent": 0,
    "keep_closed": 0,
    "label": "Hiring Receipt",
@@ -76,7 +87,7 @@
    "type": "Link"
   },
   {
-   "child": 0,
+   "child": 1,
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
@@ -87,7 +98,7 @@
    "type": "Link"
   },
   {
-   "child": 0,
+   "child": 1,
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
@@ -105,7 +116,7 @@
    "keep_closed": 1,
    "label": "Equipment & Certificates",
    "link_type": "DocType",
-   "show_arrow": 0,
+   "show_arrow": 1,
    "type": "Section Break"
   },
   {
@@ -138,7 +149,7 @@
    "keep_closed": 1,
    "label": "Fuel Cards",
    "link_type": "DocType",
-   "show_arrow": 0,
+   "show_arrow": 1,
    "type": "Section Break"
   },
   {
@@ -171,7 +182,7 @@
    "keep_closed": 1,
    "label": "Fines",
    "link_type": "DocType",
-   "show_arrow": 0,
+   "show_arrow": 1,
    "type": "Section Break"
   },
   {
@@ -193,7 +204,7 @@
    "keep_closed": 1,
    "label": "Journey Plan",
    "link_type": "DocType",
-   "show_arrow": 0,
+   "show_arrow": 1,
    "type": "Section Break"
   },
   {
@@ -215,11 +226,11 @@
    "keep_closed": 1,
    "label": "Contracts & Masters",
    "link_type": "DocType",
-   "show_arrow": 0,
+   "show_arrow": 1,
    "type": "Section Break"
   },
   {
-   "child": 0,
+   "child": 1,
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
@@ -292,7 +303,7 @@
    "keep_closed": 1,
    "label": "Reports",
    "link_type": "DocType",
-   "show_arrow": 0,
+   "show_arrow": 1,
    "type": "Section Break"
   },
   {
@@ -307,7 +318,7 @@
    "type": "Link"
   },
   {
-   "child": 0,
+   "child": 1,
    "collapsible": 1,
    "indent": 0,
    "keep_closed": 0,
@@ -316,9 +327,21 @@
    "link_type": "Report",
    "show_arrow": 0,
    "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "icon": "list",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Vendor Contract Tracking Report",
+   "link_to": "Vendor Contract Tracking Report",
+   "link_type": "Report",
+   "show_arrow": 0,
+   "type": "Link"
   }
  ],
- "modified": "2026-12-17 09:12:55.383447",
+ "modified": "2026-12-21 12:12:11.503596",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Transport",

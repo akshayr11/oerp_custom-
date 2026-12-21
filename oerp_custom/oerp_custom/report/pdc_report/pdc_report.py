@@ -4,8 +4,8 @@
 """Post Dated Cheques issued and received.
 
 A cheque is post dated when its date (Cheque / Reference Date) is after the document's posting
-date. Taken from submitted Payment Entries and Journal Entries (a Journal Entry shows one line per
-party on it).
+date. Taken from submitted Payment Entries and Journal Entries. A Journal Entry shows one line per
+party on it; without a party (salaries), one per bank account, and none if it was paid in cash.
 
 Status: Paid once the bank clearance date is set (Bank Clearance / Bank Reconciliation), else
 Unpaid, including a cheque whose date has passed but which the bank has not cleared.
@@ -77,6 +77,38 @@ def get_payment_entries(filters):
 
 
 def get_journal_entries(filters):
+	return get_party_lines(filters) + get_bank_lines(filters)
+
+
+def get_bank_lines(filters):
+	"""Journal Entries without any party: the bank account lines."""
+	return frappe.db.sql(
+		f"""
+		select
+			je.cheque_no, je.cheque_date, if(sum(jea.credit_in_account_currency - jea.debit_in_account_currency) > 0,
+				'Issued', 'Received') as cheque_type,
+			jea.account_currency as currency,
+			abs(sum(jea.credit_in_account_currency - jea.debit_in_account_currency)) as amount,
+			je.clearance_date, null as party_type, null as party, je.pay_to_recd_from as party_name,
+			'Journal Entry' as doc_type, je.name as doc_no, je.posting_date as doc_date
+		from `tabJournal Entry` je
+		inner join `tabJournal Entry Account` jea on jea.parent = je.name
+		inner join `tabAccount` acc on acc.name = jea.account and acc.account_type = 'Bank'
+		where je.docstatus = 1 and je.company = %(company)s and ifnull(je.cheque_no, '') != ''
+			and je.cheque_date > je.posting_date
+			and not exists (
+				select 1 from `tabJournal Entry Account` p where p.parent = je.name and ifnull(p.party, '') != ''
+			)
+			{date_conditions(filters, "je.cheque_date")}
+		group by je.name, jea.account
+		having amount > 0
+		""",
+		filters,
+		as_dict=True,
+	)
+
+
+def get_party_lines(filters):
 	lines = frappe.db.sql(
 		f"""
 		select
