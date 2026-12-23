@@ -42,6 +42,7 @@ def create_hiring_receipt(source_name):
 			timesheet=source_name,
 			equipment=row.equipment,
 			vehicle_number=row.vehicle_number,
+			timesheet_detail=row.name,
 		)
 		hr.append("timesheets", {"timesheet": source_name, "equipment": row.equipment, **details})
 

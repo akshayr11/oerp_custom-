@@ -8,6 +8,12 @@ from frappe.utils import flt
 
 
 class HiringReceipt(Document):
+	def before_insert(self):
+		# the naming series starts with the company's abbreviation (.ABBR.)
+		from oerp_custom.overrides.hiring_receipt import get_company
+
+		self.company = get_company(hiring_contract=self.hiring_contract, purchase_order=self.purchase_order)
+
 	def validate(self):
 		from oerp_custom.overrides.hiring_vehicle import validate_single_source
 
@@ -33,17 +39,24 @@ class HiringReceipt(Document):
 		API/import-created Hiring Receipts, same convention as
 		oerp_custom.overrides.item.validate_item_category.
 		"""
-		from oerp_custom.overrides.hiring_vehicle import find_timesheet_unit, unit_key
+		from oerp_custom.overrides.hiring_receipt import get_timesheet_row
+		from oerp_custom.overrides.hiring_vehicle import unit_key
 
-		details_by_timesheet = {}
+		timesheets = {}
 		seen = {}
 		for row in self.get("timesheets") or []:
-			if row.timesheet and row.equipment:
-				if row.timesheet not in details_by_timesheet:
-					details_by_timesheet[row.timesheet] = frappe.get_doc("Equipment Timesheet", row.timesheet).details
-				find_timesheet_unit(details_by_timesheet[row.timesheet], row.equipment, row.get("vehicle_number"), row.timesheet)
-
 			key = (row.timesheet, *unit_key(row.equipment, row.get("vehicle_number")))
+			if row.timesheet and row.equipment:
+				if row.timesheet not in timesheets:
+					timesheets[row.timesheet] = frappe.get_doc("Equipment Timesheet", row.timesheet)
+				# a vehicle split between cost centers has a timesheet row (and receipt row) per cost center
+				ts_row = get_timesheet_row(
+					timesheets[row.timesheet], row.equipment, row.get("vehicle_number"), row.get("timesheet_detail")
+				)
+				row.timesheet_detail = ts_row.name
+				row.cost_center = ts_row.cost_center
+				key = (row.timesheet, ts_row.name)
+
 			if key in seen:
 				frappe.throw(
 					_("Row {0}: {1} of timesheet {2} is already on row {3}.").format(

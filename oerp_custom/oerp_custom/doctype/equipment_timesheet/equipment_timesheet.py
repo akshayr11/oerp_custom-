@@ -27,9 +27,12 @@ Purely an hours record — no rates, deductions or amounts live here at all;
 that's all on the Hiring Receipt this timesheet later feeds into (see
 oerp_custom.overrides.hiring_receipt).
 
-An equipment can't appear on two timesheets against the same contract
-whose periods overlap — validate_no_duplicate_period() blocks that, so the
-same days can't get billed twice.
+A vehicle used in more than one cost center in the period goes on one row per
+cost center, each with its own From Date / To Date (blank = the whole period).
+A row counts only its own days, so the other row's days are not breakdown here.
+The same vehicle can't be on two rows, or on two timesheets against the same
+contract, for the same day (validate_row_dates, validate_no_duplicate_period),
+so the same days can't get billed twice.
 
 This is deliberately not the standard Frappe/ERPNext Timesheet doctype —
 that's built around employee time logs against projects/tasks, not daily
@@ -39,13 +42,17 @@ per-vehicle hours against a hire contract with its own OT/breakdown rules.
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt, getdate
+from frappe.utils import add_days, flt, formatdate, getdate
 
 DAY_FIELDS = [f"day_{d}" for d in range(1, 32)]
 NOT_BILLABLE_STATUSES = {"Idle", "Overtime", "Off", "De-hired"}
 
 
 class EquipmentTimesheet(Document):
+	def before_insert(self):
+		# the naming series starts with the company's abbreviation (.ABBR.)
+		self.set_company()
+
 	def validate(self):
 		from oerp_custom.overrides.hiring_vehicle import validate_single_source
 
@@ -55,6 +62,7 @@ class EquipmentTimesheet(Document):
 		units = self.resolve_units()
 		self.set_contract_units(units)
 		self.set_traceability(units)
+		self.validate_row_dates()
 		self.calculate_hours(units)
 		self.validate_no_duplicate_period()
 		self.validate_rejection_remarks()
@@ -69,7 +77,7 @@ class EquipmentTimesheet(Document):
 
 		if self.hiring_contract:
 			threshold = flt(frappe.db.get_value("Hiring Contract", self.hiring_contract, "total_operational_hours"))
-			return [{**u, "total_operational_hours": threshold} for u in get_contract_units(self.hiring_contract)]
+			return [frappe._dict(u, total_operational_hours=threshold) for u in get_contract_units(self.hiring_contract)]
 
 		if self.purchase_order:
 			return get_po_units_with_thresholds(self.purchase_order)
@@ -94,30 +102,22 @@ class EquipmentTimesheet(Document):
 
 	def set_contract_units(self, units):
 		"""Each row is a unit of the contract (equipment + Vehicle Reg. No.), once per timesheet."""
-		from oerp_custom.overrides.hiring_vehicle import find_unit, unit_key, unit_label
+		from oerp_custom.overrides.hiring_vehicle import find_unit
 
 		if not units:
 			return
 		source = self.hiring_contract or self.purchase_order
-		seen = {}
 		for row in self.get("details") or []:
 			if not row.equipment:
 				continue
 			unit = find_unit(units, row.equipment, row.vehicle_number, source)
 			row.vehicle_number = unit.vehicle_number or row.vehicle_number
-			if self.purchase_order and unit.get("cost_center"):
-				# PO-sourced: cost center always comes from the Purchase Order Item
+			if self.purchase_order and unit.get("cost_center") and not row.cost_center:
+				# PO-sourced: the Purchase Order Item's cost center unless another one is chosen
+				# (a vehicle split between cost centers)
 				row.cost_center = unit.cost_center
 			if not row.rate:
 				row.rate = unit.rate
-			key = unit_key(row.equipment, row.vehicle_number)
-			if key in seen:
-				frappe.throw(
-					_("Row {0}: {1} is already on row {2}.").format(
-						row.idx, frappe.bold(unit_label(row.equipment_name, row.equipment, row.vehicle_number)), seen[key]
-					)
-				)
-			seen[key] = row.idx
 
 	def throw_missing_operational_hours(self, row, unit):
 		if self.hiring_contract:
@@ -153,8 +153,66 @@ class EquipmentTimesheet(Document):
 		period_days = max(1, min(31, period_days))
 		return DAY_FIELDS[:period_days]
 
+	def row_period(self, row):
+		"""The row's own days: its From / To Date, within the timesheet period."""
+		start, end = getdate(self.service_from_date), getdate(self.service_to_date)
+		if row.get("from_date"):
+			start = max(start, getdate(row.from_date))
+		if row.get("to_date"):
+			end = min(end, getdate(row.to_date))
+		return start, end
+
+	def get_row_day_fields(self, row):
+		"""day_N fields of the row's own days (day_1 = Service From)."""
+		if not (self.service_from_date and self.service_to_date):
+			return DAY_FIELDS
+		start, end = self.row_period(row)
+		first = (start - getdate(self.service_from_date)).days
+		last = (end - getdate(self.service_from_date)).days
+		return DAY_FIELDS[max(first, 0) : max(min(last + 1, len(self.get_active_day_fields())), 0)]
+
+	def validate_row_dates(self):
+		"""Each row's From / To Date inside the period, hours only on the row's own days, and the
+		same vehicle not on two rows for the same day."""
+		from oerp_custom.overrides.hiring_vehicle import unit_key, unit_label
+
+		if not (self.service_from_date and self.service_to_date):
+			return
+		period_from, period_to = getdate(self.service_from_date), getdate(self.service_to_date)
+		by_unit = {}
+		for row in self.get("details") or []:
+			label = frappe.bold(unit_label(row.equipment_name, row.equipment, row.vehicle_number))
+			for field in ("from_date", "to_date"):
+				if row.get(field) and not (period_from <= getdate(row.get(field)) <= period_to):
+					frappe.throw(
+						_("Row {0}: {1} {2} is outside the service period {3} to {4}.").format(
+							row.idx, label, _(row.meta.get_label(field)), formatdate(period_from), formatdate(period_to)
+						)
+					)
+			start, end = self.row_period(row)
+			if start > end:
+				frappe.throw(_("Row {0}: {1} From Date is after its To Date.").format(row.idx, label))
+			own_days = set(self.get_row_day_fields(row))
+			for day, field in enumerate(self.get_active_day_fields(), start=1):
+				if field not in own_days and flt(row.get(field)):
+					frappe.throw(
+						_("Row {0}: {1} has hours on day {2} ({3}), outside its From / To Date.").format(
+							row.idx, label, day, formatdate(add_days(period_from, day - 1))
+						)
+					)
+			if not row.equipment:
+				continue
+			for other, other_start, other_end in by_unit.get(unit_key(row.equipment, row.vehicle_number), []):
+				if start <= other_end and other_start <= end:
+					frappe.throw(
+						_(
+							"Row {0}: {1} is also on row {2} for {3} to {4}. For a vehicle in more than one cost "
+							"center, give each row its own From Date and To Date."
+						).format(row.idx, label, other.idx, formatdate(max(start, other_start)), formatdate(min(end, other_end)))
+					)
+			by_unit.setdefault(unit_key(row.equipment, row.vehicle_number), []).append((row, start, end))
+
 	def calculate_hours(self, units):
-		active_day_fields = self.get_active_day_fields()
 		from oerp_custom.overrides.hiring_vehicle import unit_key
 
 		units_by_key = {unit_key(u.get("equipment"), u.get("vehicle_number")): u for u in units}
@@ -162,6 +220,8 @@ class EquipmentTimesheet(Document):
 		total_normal = total_ot = total_bd = 0
 
 		for row in self.get("details") or []:
+			# the row's own days only: another row's days of a split vehicle are not breakdown here
+			active_day_fields = self.get_row_day_fields(row)
 			day_total = sum(flt(row.get(f)) for f in active_day_fields)
 			unit = units_by_key.get(unit_key(row.equipment, row.vehicle_number))
 			threshold = flt(unit.get("total_operational_hours")) if unit else 0
@@ -212,7 +272,10 @@ class EquipmentTimesheet(Document):
 
 		from oerp_custom.overrides.hiring_vehicle import unit_key, unit_label
 
-		units = {unit_key(row.equipment, row.vehicle_number) for row in self.get("details") or [] if row.equipment}
+		own_rows = {}
+		for row in self.get("details") or []:
+			if row.equipment:
+				own_rows.setdefault(unit_key(row.equipment, row.vehicle_number), []).append(self.row_period(row))
 		equipment_codes = list({row.equipment for row in self.get("details") or [] if row.equipment})
 		if not equipment_codes:
 			return
@@ -225,7 +288,8 @@ class EquipmentTimesheet(Document):
 		# the same unit (equipment + Vehicle Reg. No.); other vehicles of the equipment are fine
 		conflicts = frappe.db.sql(
 			f"""
-			select et.name, etd.equipment, etd.equipment_name, etd.vehicle_number
+			select et.name, et.service_from_date, et.service_to_date, etd.equipment, etd.equipment_name,
+				etd.vehicle_number, etd.from_date, etd.to_date
 			from `tabEquipment Timesheet` et
 			inner join `tabEquipment Timesheet Detail` etd
 				on etd.parent = et.name and etd.parenttype = 'Equipment Timesheet'
@@ -245,7 +309,16 @@ class EquipmentTimesheet(Document):
 			},
 			as_dict=True,
 		)
-		conflict = next((c for c in conflicts if unit_key(c.equipment, c.vehicle_number) in units), None)
+		def overlaps(c):
+			start = max(getdate(c.service_from_date), getdate(c.from_date or c.service_from_date))
+			end = min(getdate(c.service_to_date), getdate(c.to_date or c.service_to_date))
+			return any(
+				start <= own_end and own_start <= end
+				for own_start, own_end in own_rows.get(unit_key(c.equipment, c.vehicle_number), [])
+			)
+
+		# the same vehicle on the same days: another cost center's days of it are fine
+		conflict = next((c for c in conflicts if overlaps(c)), None)
 		if conflict:
 			frappe.throw(
 				_(
@@ -296,7 +369,7 @@ class EquipmentTimesheet(Document):
 # Normal / OT / BD split exactly as for hand-entered hours.
 # ---------------------------------------------------------------------------
 
-TEMPLATE_COLUMNS = ["Equipment", "Equipment Name", "Reg. No.", "Cost Center", "Status"]
+TEMPLATE_COLUMNS = ["Equipment", "Equipment Name", "Reg. No.", "Cost Center", "From Date", "To Date", "Status"]
 HEADER_FIELDS = {
 	"equipment": "equipment",
 	"equipment code": "equipment",
@@ -311,6 +384,8 @@ HEADER_FIELDS = {
 	"vehicle no": "vehicle_number",
 	"cost center": "cost_center",
 	"cost centre": "cost_center",
+	"from date": "from_date",
+	"to date": "to_date",
 	"status": "status",
 }
 
@@ -337,7 +412,7 @@ def download_template(hiring_contract=None, service_from_date=None, service_to_d
 		cost_center = cost_center and frappe.db.get_value("Cost Center", cost_center, "cost_center_name")
 		for item in contract.items:
 			data.append(
-				[item.equipment, item.equipment_name, item.vehicle_number, cost_center or "", "Working"]
+				[item.equipment, item.equipment_name, item.vehicle_number, cost_center or "", None, None, "Working"]
 				+ [None] * period_days
 			)
 
@@ -390,6 +465,15 @@ def read_timesheet_file(file_url, hiring_contract, service_from_date=None, servi
 			"cost_center": cost_center,
 			"status": status,
 		}
+		# a vehicle in two cost centers: one line per cost center with its own dates
+		for field in ("from_date", "to_date"):
+			value = values.get(field)
+			if cstr_value(value) == "":
+				continue
+			try:
+				row[field] = sheet_date(value)
+			except ValueError:
+				row_errors.append(_("{0} {1} is not a date").format(_(frappe.unscrub(field)), frappe.bold(value)))
 		for day in range(1, 32):
 			value = values.get(f"day_{day}")
 			if cstr_value(value) == "":
@@ -415,14 +499,28 @@ def read_timesheet_file(file_url, hiring_contract, service_from_date=None, servi
 		frappe.throw("<br>".join(errors), title=_("Please correct the sheet and upload again"))
 	if not rows:
 		frappe.throw(_("No equipment rows found in the sheet."))
-
-	seen = set()
-	for row in rows:
-		key = (row["equipment"], row["vehicle_number"])
-		if key in seen:
-			frappe.throw(_("{0} appears more than once in the sheet.").format(frappe.bold(row["equipment_name"] or row["equipment"])))
-		seen.add(key)
+	# the same vehicle on two lines is checked on save: each line needs its own From / To Date
 	return rows
+
+
+def sheet_date(value):
+	"""A date cell: a real date, or text as 2026-12-31 or in the system date format (31-12-2026)."""
+	if hasattr(value, "day"):
+		return getdate(value)
+	from datetime import datetime
+
+	from frappe.utils import get_user_date_format
+
+	text = cstr_value(value)
+	system_format = (
+		get_user_date_format().lower().replace("dd", "%d").replace("mm", "%m").replace("yyyy", "%Y")
+	)
+	for date_format in ("%Y-%m-%d", system_format, system_format.replace("-", "/"), system_format.replace("/", "-")):
+		try:
+			return datetime.strptime(text, date_format).date()
+		except ValueError:
+			continue
+	raise ValueError(text)
 
 
 def cstr_value(value):

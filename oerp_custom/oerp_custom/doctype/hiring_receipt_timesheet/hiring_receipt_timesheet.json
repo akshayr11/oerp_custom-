@@ -9,6 +9,8 @@
   "timesheet",
   "equipment",
   "vehicle_number",
+  "cost_center",
+  "timesheet_detail",
   "equipment_description",
   "uom",
   "billing_frequency",
@@ -54,6 +56,22 @@
    "in_list_view": 1,
    "label": "Vehicle Reg. No.",
    "columns": 1
+  },
+  {
+   "fieldname": "cost_center",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Cost Center",
+   "options": "Cost Center",
+   "read_only": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "timesheet_detail",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Timesheet Row",
+   "read_only": 1
   },
   {
    "fieldname": "equipment_description",
@@ -226,5 +244,5 @@
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
- "modified": "2026-12-11 18:00:00.000000"
+ "modified": "2026-12-22 12:00:00.000000"
 }

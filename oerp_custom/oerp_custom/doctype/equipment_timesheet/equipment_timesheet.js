@@ -20,8 +20,7 @@ frappe.ui.form.on("Equipment Timesheet", {
 	},
 
 	refresh(frm) {
-		// Purchase Order timesheets take each row's cost center from the PO item (set on save).
-		frm.fields_dict.details.grid.update_docfield_property("cost_center", "read_only", frm.doc.purchase_order ? 1 : 0);
+		set_day_columns(frm);
 		if (frm.doc.hiring_contract && frm.is_new()) {
 			frm.add_custom_button(__("Equipment from Contract"), () => get_equipment_from_contract(frm), __("Get"));
 		}
@@ -53,12 +52,14 @@ frappe.ui.form.on("Equipment Timesheet", {
 		frm._monthly_equipment_set = undefined;
 		set_company(frm);
 		frm.refresh();
+		recalculate_all_rows(frm);
 	},
 
 	purchase_order(frm) {
 		frm._po_units = undefined;
 		set_company(frm);
 		frm.refresh();
+		recalculate_all_rows(frm);
 	},
 
 	// The Normal/OT/BD split depends on the period's own length (day_31 on
@@ -67,9 +68,11 @@ frappe.ui.form.on("Equipment Timesheet", {
 	// hours are already entered leaves every row's live preview stale
 	// until something else happens to touch it.
 	service_from_date(frm) {
+		set_day_columns(frm);
 		recalculate_all_rows(frm);
 	},
 	service_to_date(frm) {
+		set_day_columns(frm);
 		recalculate_all_rows(frm);
 	},
 });
@@ -91,6 +94,23 @@ function set_company(frm) {
 		});
 }
 
+// Day columns in the table: each headed by its date (day_1 = Service From), days past the
+// period hidden. Without a period they keep their numbers 1-31.
+function set_day_columns(frm) {
+	const grid = frm.fields_dict.details && frm.fields_dict.details.grid;
+	if (!grid || !grid.set_column_disp_in_list_view) return;
+	const { service_from_date: from } = frm.doc;
+	const active = new Set(get_active_day_fields(frm));
+	DAY_FIELDS.forEach((fieldname, i) => {
+		const df = frappe.meta.get_docfield("Equipment Timesheet Detail", fieldname, frm.doc.name);
+		if (df) {
+			df.label = from ? moment(frappe.datetime.add_days(from, i)).format("DD MMM") : String(i + 1);
+		}
+	});
+	grid.set_column_disp_in_list_view(DAY_FIELDS.filter((f) => !active.has(f)), false);
+	grid.set_column_disp_in_list_view([...active], true);
+}
+
 // equipment + Vehicle Reg. No. together identify a hired unit
 function unit_key(equipment, vehicle_number) {
 	return `${equipment || ""}::${(vehicle_number || "").trim().toUpperCase()}`;
@@ -110,6 +130,13 @@ frappe.ui.form.on("Equipment Timesheet Detail", {
 		recalculate_row(frm, cdt, cdn);
 	},
 	status(frm, cdt, cdn) {
+		recalculate_row(frm, cdt, cdn);
+	},
+	// a vehicle in two cost centers: one row each, with its own From / To Date
+	from_date(frm, cdt, cdn) {
+		recalculate_row(frm, cdt, cdn);
+	},
+	to_date(frm, cdt, cdn) {
 		recalculate_row(frm, cdt, cdn);
 	},
 });
@@ -282,8 +309,12 @@ function apply_same_hours_dialog(frm) {
 			const to_day = Math.min(31, cint(values.to_day));
 
 			(frm.doc.details || []).forEach((row) => {
+				// only the row's own days (From / To Date)
+				const own_days = new Set(get_row_day_fields(frm, row));
 				for (let day = from_day; day <= to_day; day++) {
-					frappe.model.set_value(row.doctype, row.name, `day_${day}`, values.hours);
+					if (own_days.has(`day_${day}`)) {
+						frappe.model.set_value(row.doctype, row.name, `day_${day}`, values.hours);
+					}
 				}
 			});
 			d.hide();
@@ -295,7 +326,8 @@ function apply_same_hours_dialog(frm) {
 function recalculate_row(frm, cdt, cdn) {
 	const row = locals[cdt][cdn];
 
-	const active_day_fields = get_active_day_fields(frm);
+	// the row's own days: another row's days of a split vehicle are not breakdown here
+	const active_day_fields = get_row_day_fields(frm, row);
 
 	const apply = ({ threshold, is_monthly }) => {
 		let day_total = 0;
@@ -342,6 +374,10 @@ function recalculate_row(frm, cdt, cdn) {
 // {threshold, is_monthly} for one row's own unit — a PO-sourced timesheet's rows can
 // resolve to different Vendor Contracts, so this is per-row, not a single frm-wide value.
 function get_unit_info(frm, row) {
+	if (!frm.doc.purchase_order && !frm.doc.hiring_contract) {
+		// nothing to look the daily hours up from yet: worked out once a PO / Contract is chosen
+		return Promise.resolve({ threshold: 0, is_monthly: false });
+	}
 	if (frm.doc.purchase_order) {
 		return get_po_units(frm).then((units) => {
 			const unit =
@@ -373,6 +409,20 @@ function get_active_day_fields(frm) {
 	let period_days = Math.round((to - from) / (1000 * 60 * 60 * 24)) + 1;
 	period_days = Math.max(1, Math.min(31, period_days));
 	return DAY_FIELDS.slice(0, period_days);
+}
+
+// day_N fields of the row's own days: its From / To Date within the period (day_1 = Service From)
+function get_row_day_fields(frm, row) {
+	const fields = get_active_day_fields(frm);
+	const { service_from_date: from, service_to_date: to } = frm.doc;
+	if (!(from && to) || !(row.from_date || row.to_date)) {
+		return fields;
+	}
+	const start = row.from_date && row.from_date > from ? row.from_date : from;
+	const end = row.to_date && row.to_date < to ? row.to_date : to;
+	const first = frappe.datetime.get_diff(start, from);
+	const last = frappe.datetime.get_diff(end, from);
+	return fields.slice(Math.max(first, 0), Math.max(last + 1, 0));
 }
 
 function get_contract_threshold(frm) {

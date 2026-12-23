@@ -43,7 +43,7 @@
    "fieldtype": "Select",
    "hidden": 1,
    "label": "Naming Series",
-   "options": "ALG/T-L/ETS/.YY./.#####"
+   "options": ".ABBR./T-L/ETS/.YY./.#####"
   },
   {
    "fieldname": "amended_from",
@@ -206,7 +206,7 @@
    "table_fieldname": "timesheets"
   }
  ],
- "modified": "2026-12-21 12:00:00.000000",
+ "modified": "2026-12-22 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Equipment Timesheet",

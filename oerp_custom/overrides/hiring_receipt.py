@@ -36,6 +36,12 @@ The header rolls up all four figures across rows (HiringReceipt.
 calculate_totals): Total Amount, Total OT Amount, Total Deduction, Net
 Amount, then Total VAT Amount and Grand Total on top of Net Amount.
 
+A vehicle used in more than one cost center in the month is on the timesheet once per cost
+center, each row with its own From / To Date. The receipt then has a row per timesheet row
+(timesheet_detail), with that row's cost center, days and hours: a Monthly rate is paid for
+each row's share of the month (10/31 and 21/31), and its Purchase Receipt line is booked to
+that cost center.
+
 At Purchase Receipt time a Monthly row goes across as qty = its Quantity (share of the
 month), rate = Monthly Rate, uom = a real "Month" UOM record (created on first use --
 see _ensure_uom). qty and stock_qty carry a Property Setter raising their precision
@@ -158,11 +164,43 @@ def equipment_in_timesheet_query(doctype, txt, searchfield, start, page_len, fil
 # ---------------------------------------------------------------------------
 
 
+def get_timesheet_row(ts, equipment, vehicle_number=None, timesheet_detail=None):
+	"""The Equipment Timesheet row a receipt row is for: by its row name, else the unit's only row."""
+	if timesheet_detail:
+		row = next((r for r in ts.details if r.name == timesheet_detail), None)
+		if not row or row.equipment != equipment:
+			frappe.throw(
+				_("{0} is no longer on timesheet {1}: remove the row and fetch the timesheet again.").format(
+					frappe.bold(unit_label(None, equipment, vehicle_number)), ts.name
+				)
+			)
+		return row
+	rows = [r for r in ts.details if r.equipment == equipment]
+	if vehicle_number:
+		rows = [r for r in rows if norm(r.vehicle_number) == norm(vehicle_number)]
+	if len(rows) > 1 and len({norm(r.vehicle_number) for r in rows}) == 1:
+		frappe.throw(
+			_(
+				"{0} is on timesheet {1} once per cost center ({2}). Use Get Items From > Timesheets to "
+				"add a row for each."
+			).format(
+				frappe.bold(unit_label(rows[0].equipment_name, equipment, rows[0].vehicle_number)),
+				ts.name,
+				", ".join(r.cost_center or "-" for r in rows),
+			)
+		)
+	return find_timesheet_unit(ts.details, equipment, vehicle_number, ts.name)
+
+
 @frappe.whitelist()
-def get_row_details(timesheet, equipment, vehicle_number=None, hiring_contract=None, purchase_order=None):
-	"""The receipt row of a unit (equipment + Vehicle Reg. No.) of the timesheet."""
+def get_row_details(
+	timesheet, equipment, vehicle_number=None, hiring_contract=None, purchase_order=None, timesheet_detail=None
+):
+	"""The receipt row of a timesheet row: a unit (equipment + Vehicle Reg. No.) for its cost center's days."""
 	ts = frappe.get_doc("Equipment Timesheet", timesheet)
-	ts_row = find_timesheet_unit(ts.details, equipment, vehicle_number, timesheet)
+	ts_row = get_timesheet_row(ts, equipment, vehicle_number, timesheet_detail)
+	# the row's own days: the whole period, or its From / To Date when the vehicle is split
+	service_from, service_to = ts.row_period(ts_row)
 
 	vendor_contract = None
 	if purchase_order:
@@ -185,7 +223,7 @@ def get_row_details(timesheet, equipment, vehicle_number=None, hiring_contract=N
 		monthly_rate = flt(contract_row.rate)
 		rate = monthly_hourly_rate(monthly_rate, ts.service_from_date, threshold)  # reference only
 		uom = "Month"
-		quantity = 0 if ts_row.status in NOT_BILLABLE_STATUSES else _month_fraction(ts.service_from_date, ts.service_to_date)
+		quantity = 0 if ts_row.status in NOT_BILLABLE_STATUSES else _month_fraction(service_from, service_to)
 		amount = flt(monthly_rate) * flt(quantity)
 	else:
 		uom = contract_row.uom
@@ -220,13 +258,15 @@ def get_row_details(timesheet, equipment, vehicle_number=None, hiring_contract=N
 
 	return {
 		"vehicle_number": ts_row.vehicle_number,
+		"cost_center": ts_row.cost_center,
+		"timesheet_detail": ts_row.name,
 		"equipment_description": unit_label(ts_row.equipment_name, equipment, ts_row.vehicle_number),
 		"uom": uom,
 		"billing_frequency": billing_frequency,
 		"monthly_rate": monthly_rate,
 		"rate": rate,
-		"service_from": ts.service_from_date,
-		"service_to": ts.service_to_date,
+		"service_from": service_from,
+		"service_to": service_to,
 		"normal_hours": flt(ts_row.normal_hours),
 		"overtime_hours": flt(ts_row.overtime_hours),
 		"breakdown_hours": flt(ts_row.breakdown_hours),
@@ -283,6 +323,7 @@ def get_timesheets_for_period(service_month, service_year, hiring_contract=None,
 				vehicle_number=detail.vehicle_number,
 				hiring_contract=hiring_contract,
 				purchase_order=purchase_order,
+				timesheet_detail=detail.name,
 			)
 			rows.append({"timesheet": ts.name, "equipment": detail.equipment, **details})
 	return rows
@@ -519,6 +560,8 @@ def create_purchase_receipt(hiring_receipt_name):
 				"purchase_order": po_name,
 				"purchase_order_item": po_item_name,
 				"schedule_date": row.service_to,
+				# the timesheet row's cost center (a vehicle split between cost centers: one line each)
+				**({"cost_center": row.cost_center} if row.get("cost_center") else {}),
 				"custom_total_amount": row.amount,
 				"custom_ot_amount": row.ot_amount,
 				"custom_deduction_amount": row.deduction_amount,

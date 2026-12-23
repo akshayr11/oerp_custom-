@@ -54,6 +54,16 @@ frappe.ui.form.on("Hiring Receipt", {
 	},
 });
 
+// a receipt row is for one timesheet row (a vehicle split between cost centers has one per cost center)
+function row_key(row) {
+	return row.timesheet_detail ? `${row.timesheet}::${row.timesheet_detail}` : unit_row_key(row);
+}
+
+// rows saved before the timesheet row was kept
+function unit_row_key(row) {
+	return `${row.timesheet}::${row.equipment}::${(row.vehicle_number || "").toUpperCase()}`;
+}
+
 function get_timesheets(frm) {
 	frappe.call({
 		method: "oerp_custom.overrides.hiring_receipt.get_timesheets_for_period",
@@ -71,18 +81,16 @@ function get_timesheets(frm) {
 			}
 
 			const existing = new Set(
-				(frm.doc.timesheets || []).map((row) => `${row.timesheet}::${row.equipment}::${(row.vehicle_number || "").toUpperCase()}`)
+				(frm.doc.timesheets || []).map((row) => row_key(row))
 			);
 			let added = 0;
 			rows.forEach((data) => {
-				const key = `${data.timesheet}::${data.equipment}::${(data.vehicle_number || "").toUpperCase()}`;
-				if (existing.has(key)) {
+				if (existing.has(row_key(data)) || existing.has(unit_row_key(data))) {
 					return;
 				}
-				const row = frm.add_child("timesheets");
-				Object.entries(data).forEach(([fieldname, value]) => {
-					frappe.model.set_value(row.doctype, row.name, fieldname, value);
-				});
+				// all values come worked out from the server: set as they are, without the
+				// equipment / vehicle triggers fetching the row again
+				frm.add_child("timesheets", data);
 				added += 1;
 			});
 
@@ -105,10 +113,12 @@ frappe.ui.form.on("Hiring Receipt Timesheet", {
 	equipment(frm, cdt, cdn) {
 		// another equipment: its own vehicle (filled in when the timesheet has it once)
 		locals[cdt][cdn].vehicle_number = "";
+		locals[cdt][cdn].timesheet_detail = "";
 		fetch_row_details(frm, cdt, cdn);
 	},
 
 	vehicle_number(frm, cdt, cdn) {
+		locals[cdt][cdn].timesheet_detail = "";
 		fetch_row_details(frm, cdt, cdn);
 	},
 
@@ -140,6 +150,7 @@ function fetch_row_details(frm, cdt, cdn) {
 				timesheet: row.timesheet,
 				equipment: row.equipment,
 				vehicle_number: row.vehicle_number || null,
+				timesheet_detail: row.timesheet_detail || null,
 			},
 			callback(r) {
 				const data = r.message;

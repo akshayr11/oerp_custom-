@@ -25,7 +25,7 @@ app_license = "mit"
 # ------------------
 
 # include js, css files in header of desk.html
-# app_include_css = "/assets/oerp_custom/css/oerp_custom.css"
+app_include_css = "/assets/oerp_custom/css/oerp_custom.css"
 # app_include_js = "/assets/oerp_custom/js/oerp_custom.js"
 
 # include js, css files in header of web template

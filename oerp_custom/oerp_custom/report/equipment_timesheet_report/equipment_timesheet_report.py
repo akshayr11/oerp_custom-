@@ -62,7 +62,7 @@ def get_data(filters):
 			hr.hiring_contract as contract_no,
 			hr.vendor_name as vendor_name,
 			hrt.equipment_description as description,
-			etd.cost_center as location,
+			ifnull(hrt.cost_center, etd.cost_center) as location,
 			hrt.service_from as service_from,
 			hrt.service_to as service_to,
 			hrt.quantity as total_hours,
@@ -74,8 +74,14 @@ def get_data(filters):
 		inner join `tabHiring Receipt` hr on hr.name = hrt.parent
 		left join `tabEquipment Timesheet Detail` etd
 			on etd.parent = hrt.timesheet
-			and etd.equipment = hrt.equipment
-			and etd.vehicle_number = hrt.vehicle_number
+			and (
+				etd.name = hrt.timesheet_detail
+				or (
+					ifnull(hrt.timesheet_detail, '') = ''
+					and etd.equipment = hrt.equipment
+					and etd.vehicle_number = hrt.vehicle_number
+				)
+			)
 		where {condition_str}
 		order by hr.name, hrt.idx
 		""",
