@@ -376,11 +376,15 @@ override_whitelisted_methods = {
 }
 
 extend_doctype_class = {
-    'Purchase Order': ['oerp_custom.doctype_functions.contract_variation_integration.PurchaseOrderVariationMixin'],
+    'Purchase Order': [
+	    'oerp_custom.doctype_functions.contract_variation_integration.PurchaseOrderVariationMixin',
+        "oerp_custom.doctype_functions.company_naming.CompanyNamingMixin",
+    ],
     'Blanket Order': ['oerp_custom.overrides.blanket_order.BlanketOrderHiringMixin'],
     'Purchase Invoice': ['oerp_custom.overrides.purchase_invoice.PurchaseInvoiceDirectMixin'],
     'Complaint Maintenance Registration': ['oerp_custom.overrides.complaint_maintenance.ComplaintMaintenanceEquipmentMixin'],
     'Fleet Maintenance Plan Assignment': ['oerp_custom.overrides.complaint_maintenance.FleetMaintenancePlanAssignmentEquipmentMixin'],
+	"Vendor Contract": ["oerp_custom.doctype_functions.company_naming.CompanyNamingMixin"],
 }
 
 scheduler_events = {

@@ -2,11 +2,13 @@
  "actions": [],
  "allow_rename": 1,
  "autoname": "naming_series:",
- "creation": "2026-09-28 00:00:00.000000",
+ "creation": "2026-09-28 00:00:00",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
   "naming_series",
+  "company",
+  "abbr",
   "equipment_register",
   "equipment",
   "equipment_name",
@@ -30,57 +32,57 @@
   {
    "fieldname": "equipment_register",
    "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
    "label": "Equipment",
    "options": "Equipment Register",
-   "in_list_view": 1,
-   "reqd": 1,
-   "in_standard_filter": 1
+   "reqd": 1
   },
   {
+   "description": "One Equipment Certificate per equipment; add each certificate as a row below",
    "fieldname": "equipment",
    "fieldtype": "Link",
-   "label": "Equipment",
-   "options": "Item",
    "hidden": 1,
-   "description": "One Equipment Certificate per equipment; add each certificate as a row below"
+   "label": "Equipment",
+   "options": "Item"
   },
   {
+   "fetch_from": "equipment_register.equipment_name",
    "fieldname": "equipment_name",
    "fieldtype": "Data",
    "label": "Equipment Name",
-   "read_only": 1,
-   "fetch_from": "equipment_register.equipment_name"
+   "read_only": 1
   },
   {
+   "description": "Hired equipment: pick the unit this certificate is for if the same equipment has more than one Registration No.",
    "fieldname": "vehicle_number",
    "fieldtype": "Autocomplete",
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "label": "Registration No.",
-   "description": "Hired equipment: pick the unit this certificate is for if the same equipment has more than one Registration No."
+   "label": "Registration No."
   },
   {
    "fieldname": "column_break_1",
    "fieldtype": "Column Break"
   },
   {
+   "default": "Active",
+   "description": "The most urgent status of the certificates below",
    "fieldname": "status",
    "fieldtype": "Select",
-   "label": "Status",
-   "options": "Active\nExpiring Soon\nExpired",
-   "default": "Active",
-   "read_only": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "description": "The most urgent status of the certificates below"
+   "label": "Status",
+   "options": "Active\nExpiring Soon\nExpired",
+   "read_only": 1
   },
   {
+   "description": "The earliest Expiry Date of the certificates below",
    "fieldname": "next_expiry_date",
    "fieldtype": "Date",
-   "label": "Next Expiry Date",
-   "read_only": 1,
    "in_list_view": 1,
-   "description": "The earliest Expiry Date of the certificates below"
+   "label": "Next Expiry Date",
+   "read_only": 1
   },
   {
    "fieldname": "section_break_1",
@@ -102,11 +104,27 @@
    "fieldname": "remarks",
    "fieldtype": "Small Text",
    "label": "Remarks"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "company.abbr",
+   "fieldname": "abbr",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Abbr"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
+ "modified": "2026-12-22 12:34:45.922133",
+ "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Equipment Certificate",
  "naming_rule": "By \"Naming Series\" field",
@@ -126,11 +144,10 @@
   }
  ],
  "row_format": "Dynamic",
+ "search_fields": "equipment_name,vehicle_number,equipment",
+ "show_title_field_in_link": 1,
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
- "title_field": "equipment_name",
- "show_title_field_in_link": 1,
-"search_fields": "equipment_name,vehicle_number,equipment",
- "modified": "2026-12-18 10:00:00.000000"
+ "title_field": "equipment_name"
 }

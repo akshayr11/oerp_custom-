@@ -2,11 +2,12 @@
  "actions": [],
  "allow_rename": 1,
  "autoname": "naming_series:",
- "creation": "2026-09-28 00:00:00.000000",
+ "creation": "2026-09-28 00:00:00",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
   "naming_series",
+  "company",
   "amended_from",
   "equipment_certificate",
   "equipment",
@@ -42,31 +43,31 @@
   {
    "fieldname": "equipment_certificate",
    "fieldtype": "Link",
-   "label": "Equipment Certificate",
-   "options": "Equipment Certificate",
    "in_list_view": 1,
-   "in_standard_filter": 1
+   "in_standard_filter": 1,
+   "label": "Equipment Certificate",
+   "options": "Equipment Certificate"
   },
   {
    "fieldname": "equipment",
    "fieldtype": "Link",
+   "hidden": 1,
    "label": "Item Code",
    "options": "Item",
-   "hidden": 1,
    "read_only": 1
   },
   {
+   "fetch_from": "equipment_certificate.equipment_name",
    "fieldname": "equipment_name",
    "fieldtype": "Data",
    "label": "Equipment Name",
-   "read_only": 1,
-   "fetch_from": "equipment_certificate.equipment_name"
+   "read_only": 1
   },
   {
    "fieldname": "vehicle_number",
    "fieldtype": "Autocomplete",
-   "label": "Registration No.",
-   "in_list_view": 1
+   "in_list_view": 1,
+   "label": "Registration No."
   },
   {
    "fieldname": "column_break_1",
@@ -111,12 +112,21 @@
    "fieldname": "remarks",
    "fieldtype": "Small Text",
    "label": "Remarks"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
+ "modified": "2026-12-22 12:37:54.512448",
+ "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Equipment Certificate Renewal",
  "naming_rule": "By \"Naming Series\" field",

@@ -99,9 +99,9 @@
   {
    "fieldname": "naming_series",
    "fieldtype": "Select",
-   "hidden": 1,
    "label": "Naming Series",
-   "options": "SUP-CONT-.YYYY.-.#####"
+   "options": "SUP-CONT-.YYYY.-.#####",
+   "reqd": 1
   },
   {
    "fieldname": "company",
@@ -534,7 +534,7 @@
    "link_fieldname": "custom_vendor_contract"
   }
  ],
- "modified": "2026-12-17 13:42:32.530698",
+ "modified": "2026-12-23 10:07:44.442232",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Vendor Contract",
