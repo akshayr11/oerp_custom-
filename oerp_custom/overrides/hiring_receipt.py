@@ -57,7 +57,10 @@ header total), copied straight from that equipment's own Hiring Receipt
 row. The header's own custom_total_amount is still the simple sum across
 rows (hr.total_amount), for a quick top-line figure.
 
-VAT: a simplified version of ERPNext's own Item Tax Template resolution
+VAT of a Purchase Order row: the Item Tax Template on its Vendor Contract item (filled from the
+contract's VAT Applicable; blank = no VAT), set again on every save of a draft receipt.
+
+VAT of a Hiring Contract row: a simplified version of ERPNext's own Item Tax Template resolution
 (erpnext.stock.get_item_details.get_item_tax_template) — checks the item's
 own Item Tax Template first, then its Item Group's, for one matching the
 PO's company, and sums that template's tax rates. Doesn't walk the full
@@ -253,7 +256,7 @@ def get_row_details(
 	net_amount = amount + ot_amount - deduction_amount
 
 	company = _get_company(hiring_contract=hiring_contract, purchase_order=purchase_order)
-	vat_rate = _get_item_vat_rate(equipment, company) if company else 0
+	vat_rate = get_vat_rate(equipment, company, contract_row if vendor_contract else None)
 	vat_amount = net_amount * vat_rate / 100 if vat_rate else 0
 
 	return {
@@ -425,6 +428,29 @@ def _convert_qty(days_worked, billing_frequency, service_from_date, ts_row):
 	return days_worked
 
 
+def get_vat_rate(item_code, company, contract_unit=None):
+	"""VAT % of a receipt row. A Purchase Order row: its Vendor Contract item's Item Tax Template
+	(set from the contract's VAT Applicable; none = no VAT). A Hiring Contract row: the item's."""
+	if contract_unit is not None:
+		return _template_rate(contract_unit.get("item_tax_template"), company)
+	return _get_item_vat_rate(item_code, company) if company else 0
+
+
+def get_row_vat_rate(purchase_order, equipment, vehicle_number, company):
+	"""VAT % of a Purchase Order receipt row from its Vendor Contract item (None: no such unit)."""
+	unit = find_unit(get_po_contract_units(purchase_order), equipment, vehicle_number, purchase_order, throw=False)
+	return None if unit is None else get_vat_rate(equipment, company, unit)
+
+
+def _template_rate(template, company):
+	if not template:
+		return 0
+	template_company = frappe.db.get_value("Item Tax Template", template, "company")
+	if template_company and company and template_company != company:
+		return 0
+	return sum(flt(r) for r in frappe.get_all("Item Tax Template Detail", filters={"parent": template}, pluck="tax_rate"))
+
+
 def _get_item_vat_rate(item_code, company):
 	template = frappe.db.get_value(
 		"Item Tax", {"parent": item_code, "parenttype": "Item"}, "item_tax_template"
@@ -435,15 +461,7 @@ def _get_item_vat_rate(item_code, company):
 			template = frappe.db.get_value(
 				"Item Tax", {"parent": item_group, "parenttype": "Item Group"}, "item_tax_template"
 			)
-	if not template:
-		return 0
-
-	template_company = frappe.db.get_value("Item Tax Template", template, "company")
-	if template_company and template_company != company:
-		return 0
-
-	rates = frappe.get_all("Item Tax Template Detail", filters={"parent": template}, pluck="tax_rate")
-	return sum(flt(r) for r in rates)
+	return _template_rate(template, company)
 
 
 @frappe.whitelist()

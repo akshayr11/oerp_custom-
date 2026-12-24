@@ -47,6 +47,15 @@ def make_sales_invoice(source_name, target_doc=None):
 				)
 			)
 
+		if source.get("company"):
+			if target.company and target.company != source.company and target.get("items"):
+				frappe.throw(
+					_("This Sales Invoice is for Company {0}, but Sales Contract {1} is for {2}.").format(
+						frappe.bold(target.company), frappe.bold(source.name), frappe.bold(source.company)
+					)
+				)
+			target.company = source.company
+
 		target.run_method("set_missing_values")
 		target.run_method("calculate_taxes_and_totals")
 
@@ -138,8 +147,12 @@ def validate_invoice_against_contract(doc, method=None):
 					row.idx, frappe.bold(row.item_code), frappe.bold(contract_name)
 				)
 			)
-		if flt(row.rate) != flt(contract_row["rate"]):
+		# only the qty can change: rate, discount and margin stay the contract's
+		if flt(row.rate) != flt(contract_row["rate"]) or flt(row.get("discount_percentage")) or flt(row.get("discount_amount")) or flt(row.get("margin_rate_or_amount")):
 			row.rate = contract_row["rate"]
+			row.discount_percentage = 0
+			row.discount_amount = 0
+			row.margin_rate_or_amount = 0
 			rate_changed = True
 		this_invoice_qty_by_item[row.item_code] = this_invoice_qty_by_item.get(row.item_code, 0.0) + flt(row.qty)
 
@@ -213,7 +226,16 @@ def validate_contract_customer_match(doc, method=None):
 	if not doc.get(CONTRACT_FIELD):
 		return
 
-	contract_customer = frappe.db.get_value("Sales Contract", doc.get(CONTRACT_FIELD), "customer")
+	contract_customer, contract_company = frappe.db.get_value(
+		"Sales Contract", doc.get(CONTRACT_FIELD), ["customer", "company"]
+	) or (None, None)
+	if contract_company and contract_company != doc.company:
+		frappe.throw(
+			_("Sales Contract {0} belongs to Company {1}, not {2}.").format(
+				frappe.bold(doc.get(CONTRACT_FIELD)), frappe.bold(contract_company), frappe.bold(doc.company)
+			),
+			title=_("Contract / Company Mismatch"),
+		)
 	if contract_customer and contract_customer != doc.customer:
 		frappe.throw(
 			_("Sales Contract {0} belongs to Customer {1}, not {2}.").format(

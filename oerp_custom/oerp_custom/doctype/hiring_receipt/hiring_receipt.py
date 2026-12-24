@@ -20,6 +20,7 @@ class HiringReceipt(Document):
 		validate_single_source(self)
 		self.set_contract_details()
 		self.validate_units()
+		self.set_vat_rates()
 		self.calculate_row_amounts()
 		self.calculate_totals()
 		self.validate_rejection_remarks()
@@ -64,6 +65,19 @@ class HiringReceipt(Document):
 					)
 				)
 			seen[key] = row.idx
+
+	def set_vat_rates(self):
+		"""A Purchase Order receipt: each row's VAT % from its Vendor Contract item, so a draft
+		fetched with the item's own VAT is corrected on save."""
+		if not self.purchase_order or self.docstatus != 0:
+			return
+		from oerp_custom.overrides.hiring_receipt import get_row_vat_rate
+
+		for row in self.get("timesheets") or []:
+			if row.equipment:
+				rate = get_row_vat_rate(self.purchase_order, row.equipment, row.get("vehicle_number"), self.company)
+				if rate is not None:
+					row.vat_rate = rate
 
 	def calculate_row_amounts(self):
 		"""Recomputed on every save, not just when a row is first added —

@@ -10,6 +10,7 @@
   "section_break_u5qq",
   "amended_from",
   "naming_series",
+  "company",
   "customer",
   "customer_name",
   "payment_term",
@@ -43,11 +44,21 @@
    "search_index": 1
   },
   {
+   "description": "The company abbreviation (Abbr in the Company list) comes first, e.g. ALG-SAL-CONT-2026-00001",
    "fieldname": "naming_series",
    "fieldtype": "Select",
    "hidden": 1,
    "label": "Naming Series",
-   "options": "SAL-CONT-.YYYY.-.#####"
+   "options": ".ABBR.-SAL-CONT-.YYYY.-.#####"
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "remember_last_selected_value": 1,
+   "reqd": 1
   },
   {
    "fieldname": "customer",
@@ -137,7 +148,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-12-02 00:00:00.000000",
+ "modified": "2026-12-24 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Oerp Custom",
  "name": "Sales Contract",

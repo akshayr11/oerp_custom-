@@ -21,17 +21,46 @@ frappe.ui.form.on("Sales Invoice", {
 	refresh(frm) {
 		set_sales_contract_filter(frm);
 		add_get_items_from_sales_contract(frm);
+		lock_contract_rates(frm);
 	},
 
 	customer(frm) {
 		set_sales_contract_filter(frm);
 	},
+
+	custom_sales_contract_number(frm) {
+		lock_contract_rates(frm);
+	},
 });
+
+// Invoiced against a Sales Contract: only the Qty can change. The rate and everything that changes
+// it (price list rate, discount, margin, UOM) stay the contract's; the server sets them back too.
+const CONTRACT_LOCKED_FIELDS = [
+	"rate",
+	"price_list_rate",
+	"discount_percentage",
+	"discount_amount",
+	"margin_type",
+	"margin_rate_or_amount",
+	"uom",
+];
+
+function lock_contract_rates(frm) {
+	const grid = frm.fields_dict.items && frm.fields_dict.items.grid;
+	if (!grid) return;
+	const locked = frm.doc.custom_sales_contract_number ? 1 : 0;
+	CONTRACT_LOCKED_FIELDS.forEach((fieldname) => {
+		if (grid.docfields.some((df) => df.fieldname === fieldname)) {
+			grid.update_docfield_property(fieldname, "read_only", locked);
+		}
+	});
+}
 
 function set_sales_contract_filter(frm) {
 	frm.set_query("custom_sales_contract_number", () => ({
 		filters: {
 			customer: frm.doc.customer || "",
+			company: frm.doc.company || "",
 			docstatus: 1,
 		},
 	}));
@@ -56,7 +85,7 @@ function add_get_items_from_sales_contract(frm) {
 					default: frm.doc.customer,
 				},
 			],
-			get_query_filters: { docstatus: 1 },
+			get_query_filters: { docstatus: 1, company: frm.doc.company },
 			allow_child_item_selection: true,
 			child_fieldname: "sales_contract_items_table",
 			child_columns: ["item", "item_name", "qty", "sub_uom", "rate"],

@@ -123,7 +123,7 @@ def get_po_contract_units(purchase_order):
 					for c in frappe.get_all(
 						"Vendor Contract Items Table",
 						filters={"parent": row.custom_vendor_contract, "parenttype": "Vendor Contract"},
-						fields=["item", "rate", "uom", "frequency", "reg_no"],
+						fields=["item", "rate", "uom", "frequency", "reg_no", "item_tax_template"],
 					)
 				]
 			)

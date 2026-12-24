@@ -6,3 +6,4 @@
 # Patches added in this section will be executed after doctypes are migrated
 oerp_custom.patches.set_company_on_hiring_and_fines
 oerp_custom.patches.hiring_split_cost_center_and_company_naming
+oerp_custom.patches.sales_contract_company
