@@ -16,6 +16,13 @@ DIRECT_INVOICE_FIELD = "custom_direct_invoice"
 class PurchaseInvoiceDirectMixin:
 	"""Registered in hooks.py via extend_doctype_class for Purchase Invoice."""
 
+	def validate(self):
+		# the PO's (Vendor Contract's) WHT onto its lines, before core works out Tax Withholding
+		from oerp_custom.overrides.purchase_invoice_wht import set_wht_from_purchase_order
+
+		set_wht_from_purchase_order(self)
+		super().validate()
+
 	def po_required(self):
 		if self.get(DIRECT_INVOICE_FIELD):
 			return

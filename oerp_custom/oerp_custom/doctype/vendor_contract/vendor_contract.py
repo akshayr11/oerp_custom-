@@ -31,6 +31,12 @@ class VendorContract(Document):
 		if not self.has_contingency_items():
 			self.contingency = 0
 
+	def on_submit(self):
+		# WHT Applicable = Yes: the rate's Tax Withholding Category goes on the supplier
+		from oerp_custom.overrides.vendor_contract_wht import set_supplier_wht
+
+		set_supplier_wht(self)
+
 	def before_update_after_submit(self):
 		self.validate_operational_hours()
 
