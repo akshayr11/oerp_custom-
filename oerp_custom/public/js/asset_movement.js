@@ -1,57 +1,47 @@
+// Asset Movement: hired equipment comes from the Equipment Register (Equipment Source = Hired,
+// Vendor Contract valid on the movement date), not from one contract. Both tables have Project.
+const AM_METHODS = "oerp_custom.overrides.asset_movement";
+
 frappe.ui.form.on("Asset Movement", {
 	setup(frm) {
-		set_equipment_filter(frm);
+		frm.set_query("equipment_register", "custom_hired_items", () => ({
+			query: `${AM_METHODS}.hired_register_query`,
+			filters: { transaction_date: frm.doc.transaction_date || "", company: frm.doc.company || "" },
+		}));
 	},
 	refresh(frm) {
-		if (frm.doc.custom_is_hired_asset && frm.doc.custom_hiring_contract && frm.doc.docstatus === 0) {
-			frm.add_custom_button(__("Fetch Hired Items"), () => fetch_hired_items(frm));
+		if (frm.doc.custom_is_hired_asset && frm.doc.docstatus === 0) {
+			frm.add_custom_button(__("Fetch Hired Assets"), () => fetch_hired_items(frm));
 		}
 	},
 	custom_is_hired_asset(frm) {
 		if (!frm.doc.custom_is_hired_asset) {
-			frm.set_value("custom_hiring_contract", "");
 			frm.clear_table("custom_hired_items");
 			frm.refresh_field("custom_hired_items");
 		}
-	},
-	custom_hiring_contract(frm) {
-		frm.doc._contract_units = null;
-		frm.clear_table("custom_hired_items");
-		frm.refresh_field("custom_hired_items");
+		frm.refresh();
 	},
 });
 
-function set_equipment_filter(frm) {
-	frm.set_query("equipment", "custom_hired_items", () => ({
-		query: "oerp_custom.overrides.asset_movement.hired_equipment_query",
-		filters: { hiring_contract: frm.doc.custom_hiring_contract || "" },
-	}));
-}
-
 frappe.ui.form.on("Hired Asset Movement Item", {
-	equipment(frm, cdt, cdn) {
+	equipment_register(frm, cdt, cdn) {
 		const row = locals[cdt][cdn];
-		if (!row.equipment || !frm.doc.custom_hiring_contract) return;
-
-		const apply_units = (units) => {
-			const matches = units[row.equipment] || [];
-			frappe.model.set_value(cdt, cdn, "equipment_name", matches[0] ? matches[0].equipment_name : row.equipment_name);
-			if (matches.length === 1) {
-				frappe.model.set_value(cdt, cdn, "vehicle_number", matches[0].vehicle_number);
-			}
-		};
-
-		if (frm.doc._contract_units) {
-			apply_units(frm.doc._contract_units);
-			return;
-		}
-
+		if (!row.equipment_register) return;
 		frappe.call({
-			method: "oerp_custom.overrides.asset_movement.get_contract_equipment_units",
-			args: { hiring_contract: frm.doc.custom_hiring_contract },
+			method: `${AM_METHODS}.get_hired_register_details`,
+			args: {
+				equipment_register: row.equipment_register,
+				transaction_date: frm.doc.transaction_date,
+				company: frm.doc.company,
+			},
 			callback(r) {
-				frm.doc._contract_units = r.message || {};
-				apply_units(frm.doc._contract_units);
+				const d = r.message || {};
+				["equipment", "equipment_name", "vehicle_number", "vendor_contract", "company"].forEach((f) => {
+					frappe.model.set_value(cdt, cdn, f, d[f] || "");
+				});
+				if (!row.project && d.project) {
+					frappe.model.set_value(cdt, cdn, "project", d.project);
+				}
 			},
 		});
 	},
@@ -59,26 +49,32 @@ frappe.ui.form.on("Hired Asset Movement Item", {
 
 function fetch_hired_items(frm) {
 	frappe.call({
-		method: "frappe.client.get",
-		args: {
-			doctype: "Hiring Contract",
-			name: frm.doc.custom_hiring_contract,
-		},
-		callback: (r) => {
-			const items = (r.message && r.message.items) || [];
-			if (!items.length) {
-				frappe.msgprint(__("No items found on this Hiring Contract."));
+		method: `${AM_METHODS}.get_hired_equipment`,
+		args: { transaction_date: frm.doc.transaction_date, company: frm.doc.company },
+		freeze: true,
+		callback(r) {
+			const rows = r.message || [];
+			if (!rows.length) {
+				frappe.msgprint(__("No hired equipment on a Vendor Contract valid on this date."));
 				return;
 			}
+			// keep what was already entered (locations, employees, project) for registers still listed
+			const existing = {};
+			(frm.doc.custom_hired_items || []).forEach((d) => (existing[d.equipment_register] = d));
 			frm.clear_table("custom_hired_items");
-			items.forEach((item) => {
+			rows.forEach((d) => {
+				const old = existing[d.equipment_register] || {};
 				frm.add_child("custom_hired_items", {
-					equipment: item.equipment,
-					equipment_name: item.equipment_name,
-					vehicle_number: item.vehicle_number,
+					...d,
+					project: old.project || d.project,
+					source_location: old.source_location,
+					target_location: old.target_location,
+					from_employee: old.from_employee,
+					to_employee: old.to_employee,
 				});
 			});
 			frm.refresh_field("custom_hired_items");
+			frappe.show_alert({ message: __("{0} hired assets fetched", [rows.length]), indicator: "green" });
 		},
 	});
 }

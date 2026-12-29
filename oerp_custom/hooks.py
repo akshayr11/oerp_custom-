@@ -104,6 +104,7 @@ doc_events = {
             "oerp_custom.doctype_functions.contract_variation_integration.validate_contract_scope",
             "oerp_custom.overrides.po_contract_terms.apply_contract_terms",
             "oerp_custom.overrides.purchase_order.validate_blanket_order_rate",
+            "oerp_custom.overrides.blanket_order_limit.validate_blanket_order_balance",
             "oerp_custom.overrides.service_naming.apply_po_naming",
             "oerp_custom.overrides.purchase_order.prefix_blanket_order_po_name",
             "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
@@ -116,7 +117,10 @@ doc_events = {
         "before_cancel": [
             "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
         ],
-        "on_submit": "oerp_custom.overrides.purchase_order.update_blanket_order_ordered_value",
+        "on_submit": [
+            "oerp_custom.overrides.purchase_order.update_blanket_order_ordered_value",
+            "oerp_custom.overrides.blanket_order_limit.notify_blanket_order_usage",
+        ],
         "on_cancel": "oerp_custom.overrides.purchase_order.update_blanket_order_ordered_value",
         "before_update_after_submit": [
             "oerp_custom.doctype_functions.contract_variation_integration.po_guard",

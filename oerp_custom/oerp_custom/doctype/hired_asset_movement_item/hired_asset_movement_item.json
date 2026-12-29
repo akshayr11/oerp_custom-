@@ -6,9 +6,12 @@
  "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
+  "equipment_register",
   "equipment",
   "equipment_name",
   "vehicle_number",
+  "vendor_contract",
+  "project",
   "column_break_1",
   "source_location",
   "target_location",
@@ -18,9 +21,17 @@
  ],
  "fields": [
   {
-   "fieldname": "equipment",
+   "fieldname": "equipment_register",
    "fieldtype": "Link",
    "in_list_view": 1,
+   "label": "Equipment Register",
+   "options": "Equipment Register",
+   "reqd": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "equipment",
+   "fieldtype": "Link",
    "label": "Equipment",
    "options": "Item",
    "read_only": 1
@@ -39,6 +50,20 @@
    "in_list_view": 1,
    "label": "Vehicle Reg. No.",
    "read_only": 1
+  },
+  {
+   "fieldname": "vendor_contract",
+   "fieldtype": "Link",
+   "label": "Vendor Contract",
+   "options": "Vendor Contract",
+   "read_only": 1
+  },
+  {
+   "fieldname": "project",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Project",
+   "options": "Project"
   },
   {
    "fieldname": "column_break_1",
@@ -89,5 +114,5 @@
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
- "modified": "2026-12-08 00:00:00.000000"
+ "modified": "2026-12-29 10:00:00.000000"
 }

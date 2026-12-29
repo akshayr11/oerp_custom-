@@ -156,3 +156,40 @@ frappe.ui.form.on("Blanket Order", {
     }
 
 });
+// How much of each item is used (submitted Purchase Orders), from the warning % on: orange,
+// fully used: red. Ordering above the balance is blocked on the Purchase Order
+// (overrides/blanket_order_limit.py).
+frappe.ui.form.on("Blanket Order", {
+	refresh(frm) {
+		if (frm.doc.docstatus !== 1 || frm.doc.blanket_order_type !== "Purchasing") return;
+		frappe.db.get_single_value("Buying Settings", "custom_blanket_order_warning_percent").then((pct) => {
+			const warn = flt(pct) > 0 ? flt(pct) : 80;
+			const totals = {};
+			(frm.doc.items || []).forEach((d) => {
+				const t = (totals[d.item_code] = totals[d.item_code] || { qty: 0, amount: 0, ordered_qty: 0, ordered_amount: 0 });
+				t.qty += flt(d.qty);
+				t.amount += flt(d.qty) * flt(d.rate);
+				t.ordered_qty += flt(d.ordered_qty);
+				t.ordered_amount += flt(d.custom_ordered_value);
+			});
+			const lines = [];
+			let worst = 0;
+			Object.entries(totals).forEach(([item, t]) => {
+				const used = Math.max(t.qty ? (t.ordered_qty / t.qty) * 100 : 0, t.amount ? (t.ordered_amount / t.amount) * 100 : 0);
+				worst = Math.max(worst, used);
+				if (used >= warn) {
+					lines.push(
+						__("{0}: {1}% used, balance {2}", [
+							item,
+							flt(used, 1),
+							format_currency(Math.max(t.amount - t.ordered_amount, 0), frm.doc.currency),
+						])
+					);
+				}
+			});
+			if (lines.length) {
+				frm.dashboard.set_headline_alert(lines.join("<br>"), worst >= 100 ? "red" : "orange");
+			}
+		});
+	},
+});
