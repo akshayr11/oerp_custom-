@@ -109,13 +109,28 @@ frappe.ui.form.on("Purchase Order", {
 		set_service_type_from_items(frm);
 	},
 
-	async before_save(frm) {
-		// Safety net: rows prefilled from the Blanket Order were never typed.
-		const full = await get_full_blanket_usage(frm);
-		if (full.length && !(await ask_full_blanket_usage(frm, full))) {
-			frappe.validated = false; // stops the save
-		}
-	},
+	// async before_save(frm) {
+	// 	// Safety net: rows prefilled from the Blanket Order were never typed.
+	// 	const full = await get_full_blanket_usage(frm);
+	// 	if (full.length && !(await ask_full_blanket_usage(frm, full))) {
+	// 		frappe.validated = false; // stops the save
+	// 	}
+	// },
+
+    async before_save(frm) {
+        if (frm.doc.docstatus !== 0) {
+            return;
+        }
+
+        const full = await get_full_blanket_usage(frm);
+
+        if (
+            full.length &&
+            !(await ask_full_blanket_usage(frm, full))
+        ) {
+            frappe.validated = false;
+        }
+    },
 
 	purchase_type(frm) {
 		if (!frm.is_new()) {
@@ -355,27 +370,27 @@ function set_purchase_type_from_blanket_order(frm) {
 	});
 }
 
-function lock_blanket_order_rates_old(frm) {
-	// Evaluated per row by the grid, both inline and in the row editor.
-	const grid = frm.fields_dict.items && frm.fields_dict.items.grid;
-	if (!grid) {
-		return;
-	}
-	// Rate and Price List Rate come from the Blanket Order; discount/margin would change the rate.
-	[
-		"rate",
-		"price_list_rate",
-		"discount_percentage",
-		"discount_amount",
-		"margin_type",
-		"margin_rate_or_amount",
-	].forEach((field) => grid.update_docfield_property(field, "read_only_depends_on", "eval:doc.blanket_order"));
-	// VAT comes from the Blanket Order row (server: apply_blanket_order_item_tax).
-	grid.update_docfield_property("item_tax_template", "read_only_depends_on", "eval:doc.blanket_order");
-	frm.refresh_field("items");
-}
+// function lock_blanket_order_rates_old(frm) {
+// 	// Evaluated per row by the grid, both inline and in the row editor.
+// 	const grid = frm.fields_dict.items && frm.fields_dict.items.grid;
+// 	if (!grid) {
+// 		return;
+// 	}
+// 	// Rate and Price List Rate come from the Blanket Order; discount/margin would change the rate.
+// 	[
+// 		"rate",
+// 		"price_list_rate",
+// 		"discount_percentage",
+// 		"discount_amount",
+// 		"margin_type",
+// 		"margin_rate_or_amount",
+// 	].forEach((field) => grid.update_docfield_property(field, "read_only_depends_on", "eval:doc.blanket_order"));
+// 	// VAT comes from the Blanket Order row (server: apply_blanket_order_item_tax).
+// 	grid.update_docfield_property("item_tax_template", "read_only_depends_on", "eval:doc.blanket_order");
+// 	frm.refresh_field("items");
+// }
 
-function lock_blanket_order_rates(frm) {
+function lock_blanket_order_rates_old(frm) {
     const grid = frm.fields_dict.items &&
         frm.fields_dict.items.grid;
 
@@ -412,10 +427,117 @@ function lock_blanket_order_rates(frm) {
     frm.refresh_field("items");
 }
 
-const bo_key = (bo, item) => `${bo}::${item}`;
+
+function lock_blanket_order_rates(frm) {
+    const grid = frm.fields_dict.items &&
+        frm.fields_dict.items.grid;
+
+    if (!grid) {
+        return;
+    }
+
+    const fields = [
+        "price_list_rate",
+        "rate",
+        "discount_percentage",
+        "discount_amount",
+        "margin_type",
+        "margin_rate_or_amount",
+        "item_tax_template",
+        "vat_code"
+    ];
+
+    for (const fieldname of fields) {
+        if (
+            frappe.meta.get_docfield(
+                "Purchase Order Item",
+                fieldname
+            )
+        ) {
+            grid.update_docfield_property(
+                fieldname,
+                "read_only_depends_on",
+                "eval:doc.blanket_order"
+            );
+        }
+    }
+
+    for (const fieldname of [
+        "item_code",
+        "blanket_order",
+        "uom",
+        "conversion_factor"
+    ]) {
+        if (
+            frappe.meta.get_docfield(
+                "Purchase Order Item",
+                fieldname
+            )
+        ) {
+            grid.update_docfield_property(
+                fieldname,
+                "read_only_depends_on",
+                "eval:doc.custom_blanket_order_item"
+            );
+        }
+    }
+
+    frm.refresh_field("items");
+}
+
+
+// const bo_key = (bo, item) => `${bo}::${item}`;
+
+const bo_key = (bo, row_id) => `${bo}::${row_id}`;
+
+
+function resolve_bo_item(row, balances) {
+    let matches = balances.filter(
+        (b) =>
+            b.parent === row.blanket_order &&
+            b.item_code === row.item_code
+    );
+
+    if (row.custom_blanket_order_item) {
+        matches = matches.filter(
+            (b) => b.name === row.custom_blanket_order_item
+        );
+    } else if (
+        row.custom_reg_no &&
+        !(
+            matches.length === 1 &&
+            !matches[0].custom_reg_no
+        )
+    ) {
+        matches = matches.filter(
+            (b) => b.custom_reg_no === row.custom_reg_no
+        );
+    }
+
+    if (matches.length !== 1) {
+        frappe.throw(
+            __(
+                "Row {0}: Cannot identify the Blanket Order row. " +
+                "Create the PO from the Blanket Order.",
+                [row.idx]
+            )
+        );
+    }
+
+    if (!row.custom_blanket_order_item) {
+        frappe.model.set_value(
+            row.doctype,
+            row.name,
+            "custom_blanket_order_item",
+            matches[0].name
+        );
+    }
+
+    return matches[0];
+}
 
 // Runs on every qty entry. Order: exceeded message -> confirmation -> set qty.
-async function check_blanket_order_qty(frm, cdt, cdn) {
+async function check_blanket_order_qty_old(frm, cdt, cdn) {
 	if (frm._bo_setting_qty) {
 		return; // our own set_value below, not a user entry
 	}
@@ -489,7 +611,150 @@ async function check_blanket_order_qty(frm, cdt, cdn) {
 	}
 }
 
-async function get_bo_item_remaining(blanket_order, item_code) {
+async function check_blanket_order_qty(frm, cdt, cdn) {
+    if (
+        frm._bo_setting_qty ||
+        frm.doc.docstatus !== 0
+    ) {
+        return;
+    }
+
+    const row = locals[cdt][cdn];
+
+    if (
+        !row ||
+        !row.blanket_order ||
+        !row.item_code
+    ) {
+        if (row) {
+            remember_qty(frm, row);
+        }
+
+        return;
+    }
+
+    const source_name = row.blanket_order;
+
+    const { message: balances = [] } = await frappe.call({
+        method: "oerp_custom.overrides.purchase_order.get_blanket_order_balances",
+        args: {
+            blanket_orders: [source_name]
+        }
+    });
+
+    if (
+        !locals[cdt]?.[cdn] ||
+        row.blanket_order !== source_name
+    ) {
+        return;
+    }
+
+    const source = resolve_bo_item(row, balances);
+
+    const key = bo_key(
+        source_name,
+        source.name
+    );
+
+    const others = (frm.doc.items || [])
+        .filter(
+            (r) =>
+                r.name !== row.name &&
+                r.blanket_order === source_name &&
+                r.item_code
+        )
+        .filter(
+            (r) =>
+                resolve_bo_item(r, balances).name === source.name
+        )
+        .reduce(
+            (sum, r) => sum + flt(r.qty),
+            0
+        );
+
+    const allowed = Math.max(
+        flt(source.remaining_qty) - others,
+        0
+    );
+
+    const entered = flt(row.qty);
+
+    const esc = frappe.utils.escape_html;
+
+    if (entered < allowed) {
+        remember_qty(frm, row);
+        return;
+    }
+
+    if (entered > allowed) {
+        await show_qty_exceeded(
+            __(
+                "Row {0}: Qty {1} is more than the remaining " +
+                "qty {2} of Blanket Order {3} for item {4}.",
+                [
+                    row.idx,
+                    entered,
+                    allowed,
+                    `<b>${esc(row.blanket_order)}</b>`,
+                    `<b>${esc(row.item_code)}</b>`
+                ]
+            )
+        );
+    }
+
+    if (allowed <= 0) {
+        await set_row_qty(
+            frm,
+            cdt,
+            cdn,
+            0
+        );
+
+        return;
+    }
+
+    const ok = await confirm_dialog(
+        __(
+            "Row {0}: Qty {1} uses all the remaining quantity " +
+            "of Blanket Order {2} for item {3}.",
+            [
+                row.idx,
+                allowed,
+                `<b>${esc(row.blanket_order)}</b>`,
+                `<b>${esc(row.item_code)}</b>`
+            ]
+        ) +
+        "<br><br>" +
+        __("Confirm?")
+    );
+
+    if (ok) {
+        await set_row_qty(
+            frm,
+            cdt,
+            cdn,
+            allowed
+        );
+
+        frm._bo_confirmed = frm._bo_confirmed || {};
+
+        frm._bo_confirmed[key] = allowed + others;
+    } else {
+        const previous = flt(
+            (frm._bo_qty_cache || {})[cdn]
+        );
+
+        await set_row_qty(
+            frm,
+            cdt,
+            cdn,
+            Math.min(previous, allowed)
+        );
+    }
+}
+
+
+async function get_bo_item_remaining_old(blanket_order, item_code) {
 	const { message: balances = [] } = await frappe.call({
 		method: "oerp_custom.overrides.purchase_order.get_blanket_order_balances",
 		args: { blanket_orders: [blanket_order] },
@@ -500,6 +765,8 @@ async function get_bo_item_remaining(blanket_order, item_code) {
 	}
 	return lines.reduce((sum, b) => sum + flt(b.qty) - flt(b.ordered_qty), 0);
 }
+
+
 
 async function set_row_qty(frm, cdt, cdn, qty) {
 	frm._bo_setting_qty = true;
@@ -551,7 +818,7 @@ function remember_row_qtys(frm) {
 
 // Blanket Order items this PO uses up fully and that are not yet confirmed
 // at this qty. only_key limits the check to one Blanket Order + item.
-async function get_full_blanket_usage(frm, only_key) {
+async function get_full_blanket_usage_old(frm, only_key) {
 	const rows = (frm.doc.items || []).filter((r) => r.blanket_order && r.item_code);
 	if (!rows.length) {
 		return [];
@@ -582,8 +849,102 @@ async function get_full_blanket_usage(frm, only_key) {
 		.map((k) => ({ key: k, used: used[k], remaining: remaining[k] }));
 }
 
+
+async function get_full_blanket_usage(frm, only_key) {
+    const rows = (frm.doc.items || []).filter(
+        (r) => r.blanket_order && r.item_code
+    );
+
+    if (!rows.length) {
+        return [];
+    }
+
+    const { message: balances = [] } = await frappe.call({
+        method: "oerp_custom.overrides.purchase_order.get_blanket_order_balances",
+        args: {
+            blanket_orders: [
+                ...new Set(
+                    rows.map((r) => r.blanket_order)
+                )
+            ]
+        }
+    });
+
+    const remaining = {};
+    const sources = {};
+    const used = {};
+
+    balances.forEach((b) => {
+        const key = bo_key(
+            b.parent,
+            b.name
+        );
+
+        remaining[key] = flt(b.remaining_qty);
+        sources[key] = b;
+    });
+
+    rows.forEach((r) => {
+        const source = resolve_bo_item(
+            r,
+            balances
+        );
+
+        const key = bo_key(
+            r.blanket_order,
+            source.name
+        );
+
+        used[key] = (
+            used[key] || 0
+        ) + flt(r.qty);
+    });
+
+    for (const key of Object.keys(used)) {
+        if (used[key] - remaining[key] > 1e-8) {
+            const source = sources[key];
+
+            frappe.throw(
+                __(
+                    "Blanket Order {0}, row {1}: " +
+                    "only {2} quantity remains.",
+                    [
+                        source.parent,
+                        source.idx,
+                        remaining[key]
+                    ]
+                )
+            );
+        }
+    }
+
+    const confirmed = frm._bo_confirmed || {};
+
+    return Object.keys(used)
+        .filter(
+            (k) => !only_key || k === only_key
+        )
+        .filter(
+            (k) =>
+                remaining[k] > 0 &&
+                used[k] >= remaining[k]
+        )
+        .filter(
+            (k) => confirmed[k] !== used[k]
+        )
+        .map(
+            (k) => ({
+                key: k,
+                source: sources[k],
+                used: used[k],
+                remaining: remaining[k]
+            })
+        );
+}
+
+
 // Resolves true on Yes, false on No or close.
-function ask_full_blanket_usage(frm, full) {
+function ask_full_blanket_usage_old(frm, full) {
 	const lines = full
 		.map(({ key, used, remaining }) => {
 			const [bo, item] = key.split("::");
@@ -605,6 +966,52 @@ function ask_full_blanket_usage(frm, full) {
 		);
 	});
 }
+
+function ask_full_blanket_usage(frm, full) {
+    const lines = full.map(
+        ({ source, used, remaining }) => {
+            const esc = frappe.utils.escape_html;
+
+            const reg = source.custom_reg_no
+                ? ` — ${esc(source.custom_reg_no)}`
+                : "";
+
+            return `
+                <li>
+                    <b>${esc(source.item_code)}</b>
+                    (${esc(source.parent)}, row ${source.idx}${reg}):
+                    ${used} of ${remaining} remaining
+                </li>
+            `;
+        }
+    ).join("");
+
+    return new Promise((resolve) => {
+        frappe.confirm(
+            __(
+                "You are using all the remaining quantity " +
+                "of the Blanket Order for:"
+            ) +
+            `<ul>${lines}</ul>` +
+            __("Confirm?"),
+
+            () => {
+                frm._bo_confirmed =
+                    frm._bo_confirmed || {};
+
+                full.forEach((f) => {
+                    frm._bo_confirmed[f.key] = f.used;
+                });
+
+                resolve(true);
+            },
+
+            () => resolve(false)
+        );
+    });
+}
+
+
 // Hiring PO (row traces to a Hiring Vendor Contract, directly or via its Blanket Order):
 // Create > Equipment Timesheet / Hiring Receipt.
 function add_hiring_buttons(frm) {

@@ -113,6 +113,7 @@ doc_events = {
             "oerp_custom.overrides.purchase_order.validate_po_date_within_blanket_order",
             "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
             "oerp_custom.overrides.purchase_order.enforce_contract_po_details",
+			"oerp_custom.overrides.blanket_order_rows.validate_purchase_order_rows",
         ],
         "before_cancel": [
             "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
@@ -124,6 +125,7 @@ doc_events = {
         "on_cancel": "oerp_custom.overrides.purchase_order.update_blanket_order_ordered_value",
         "before_update_after_submit": [
             "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
+			"oerp_custom.overrides.blanket_order_rows.validate_purchase_order_rows",
         ],
         "on_update_after_submit": "oerp_custom.overrides.purchase_order.update_blanket_order_ordered_value",
         "before_save": "oerp_custom.overrides.purchase_order.enforce_contract_po_details",
@@ -616,4 +618,5 @@ after_migrate = [
     'oerp_custom.oerp_custom.custom_dt.contract_variation_fields.sync_contract_variation_fields',
     'oerp_custom.overrides.vendor_contract.ensure_blanket_order_fields',
     'oerp_custom.overrides.complaint_maintenance.setup_complaint_maintenance_fields',
+	"oerp_custom.overrides.blanket_order_rows.backfill_existing_orders",
 ]

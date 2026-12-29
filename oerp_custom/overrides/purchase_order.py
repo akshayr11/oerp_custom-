@@ -314,7 +314,7 @@ def make_purchase_order_from_blanket_order_old1(source_name):
     return target
 
 @frappe.whitelist()
-def make_purchase_order_from_blanket_order(source_name):
+def make_purchase_order_from_blanket_order_good_24th(source_name):
     target = _erpnext_make_order(source_name)
 
     if target.doctype != "Purchase Order":
@@ -431,6 +431,141 @@ def make_purchase_order_from_blanket_order(source_name):
     return target
 
 
+@frappe.whitelist()
+def make_purchase_order_from_blanket_order(source_name):
+	# with check on blanket order row
+    from oerp_custom.overrides.blanket_order_rows import (
+        map_purchase_order
+    )
+
+    args = frappe.flags.args or {}
+
+    if (
+        args.get("doctype")
+        and args.get("doctype") != "Purchase Order"
+    ):
+        return _erpnext_make_order(source_name)
+
+    target = map_purchase_order(source_name)
+
+    bo = frappe.get_doc(
+        "Blanket Order",
+        source_name
+    )
+
+    vendor_contract = (
+        bo.get("vendor_contract")
+        or bo.get("custom_vendor_contract")
+    )
+
+    contract_type = bo.get("service_type")
+    service_type = None
+
+    if vendor_contract:
+        vc = frappe.db.get_value(
+            "Vendor Contract",
+            vendor_contract,
+            [
+                "service_type",
+                "type_of_service",
+                "company"
+            ],
+            as_dict=True
+        )
+
+        if not vc:
+            frappe.throw(
+                _("Vendor Contract {0} does not exist.").format(
+                    vendor_contract
+                )
+            )
+
+        if vc.company != bo.company:
+            frappe.throw(
+                _(
+                    "Vendor Contract {0} does not belong "
+                    "to company {1}."
+                ).format(
+                    vendor_contract,
+                    bo.company
+                )
+            )
+
+        contract_type = vc.service_type
+        service_type = vc.type_of_service
+
+        for row in target.get("items") or []:
+            row.set(
+                CONTRACT_FIELD,
+                vendor_contract
+            )
+
+    contract_type = (contract_type or "").strip()
+
+    purchase_type = BO_TO_PO_TYPE.get(contract_type)
+
+    allowed = _purchase_type_options()
+
+    if contract_type and not purchase_type:
+        frappe.throw(
+            _("Unsupported Contract Type: {0}").format(
+                contract_type
+            )
+        )
+
+    if purchase_type:
+        if purchase_type not in allowed:
+            frappe.throw(
+                _(
+                    "Purchase Type {0} is not configured. "
+                    "Available Purchase Types: {1}"
+                ).format(
+                    purchase_type,
+                    ", ".join(allowed)
+                )
+            )
+
+        target.purchase_type = purchase_type
+
+    target.custom_service_type = None
+    target.custom_from_transport_module = 0
+
+    if contract_type == "Hiring":
+        hiring_service_type = "Vehicle/Equipment Hiring"
+
+        if not frappe.db.exists(
+            "Item Group",
+            hiring_service_type
+        ):
+            frappe.throw(
+                _("Item Group {0} does not exist.").format(
+                    hiring_service_type
+                )
+            )
+
+        target.custom_from_transport_module = 1
+        target.custom_service_type = hiring_service_type
+
+    elif contract_type == "Service":
+        if service_type and not frappe.db.exists(
+            "Item Group",
+            service_type
+        ):
+            frappe.throw(
+                _(
+                    "Vendor Contract Service Type {0} "
+                    "is not a valid Item Group."
+                ).format(service_type)
+            )
+
+        target.custom_service_type = service_type
+
+    if apply_blanket_order_item_tax(target):
+        target.calculate_taxes_and_totals()
+
+    return target
+
+
 def _purchase_type_options_old_good():
     df = frappe.get_meta("Purchase Order").get_field("purchase_type")
     return (df.options or "").split("\n") if df else []
@@ -465,7 +600,7 @@ def _purchase_type_options():
     ]
 
 @frappe.whitelist()
-def get_blanket_order_balances(blanket_orders):
+def get_blanket_order_balances_old(blanket_orders):
     """Qty and ordered_qty per item, for the full-qty confirmation on the PO form."""
     blanket_orders = list(set(frappe.parse_json(blanket_orders) or []))
     for bo in blanket_orders:
@@ -480,6 +615,37 @@ def get_blanket_order_balances(blanket_orders):
         fields=["parent", "item_code", "qty", "ordered_qty"],
     )
 
+@frappe.whitelist()
+def get_blanket_order_balances(blanket_orders):
+	# with blanked order row check
+    from oerp_custom.overrides.blanket_order_rows import (
+        balances
+    )
+
+    result = []
+
+    blanket_orders = sorted(
+        set(frappe.parse_json(blanket_orders) or [])
+    )
+
+    for name in blanket_orders:
+        bo = frappe.get_doc(
+            "Blanket Order",
+            name
+        )
+
+        bo.check_permission("read")
+
+        if bo.blanket_order_type != "Purchasing":
+            frappe.throw(
+                _("Use a Purchasing Blanket Order.")
+            )
+
+        result.extend(
+            balances(name)
+        )
+
+    return result
 
 def validate_blanket_order_rate(doc, method=None):
     """Rate and Price List Rate on Blanket Order rows are fixed; the form locks them, this covers
@@ -840,7 +1006,7 @@ def apply_blanket_order_item_tax_old1(doc):
     return changed
 
 
-def apply_blanket_order_item_tax(doc):
+def apply_blanket_order_item_tax_old(doc):
     rows = [
         row for row in doc.get("items") or []
         if row.get("blanket_order")
@@ -985,6 +1151,101 @@ def apply_blanket_order_item_tax(doc):
     return changed
 
 
+def apply_blanket_order_item_tax(doc):
+	# with blanket order row check
+    from oerp_custom.overrides.blanket_order_rows import (
+        ROW_FIELD,
+        get_bo_rows,
+        resolve_row
+    )
+
+    rows = [
+        row for row in doc.get("items") or []
+        if row.get("blanket_order")
+        and row.get("item_code")
+    ]
+
+    if not rows:
+        return False
+
+    bo_rows = get_bo_rows({
+        row.blanket_order
+        for row in rows
+    })
+
+    rate_cache = {}
+    cost_center_cache = {}
+    changed = False
+
+    for row in rows:
+        bo_item = resolve_row(row, bo_rows)
+
+        row.set(ROW_FIELD, bo_item.name)
+        row.against_blanket_order = 1
+
+        wanted_template = (
+            bo_item.custom_item_tax_template or None
+        )
+
+        if not wanted_template:
+            if "zero" not in rate_cache:
+                rate_cache["zero"] = (
+                    _zero_item_tax_template(doc)
+                )
+
+            wanted_template = rate_cache["zero"]
+
+        if wanted_template not in rate_cache:
+            rate_cache[wanted_template] = (
+                _item_tax_rate_json(wanted_template)
+            )
+
+        wanted_tax_rate = rate_cache[wanted_template]
+
+        cost_center = bo_item.custom_cost_center
+
+        if not cost_center:
+            vendor_contract = row.get(CONTRACT_FIELD)
+
+            if vendor_contract:
+                if vendor_contract not in cost_center_cache:
+                    cost_center_cache[vendor_contract] = (
+                        frappe.db.get_value(
+                            "Vendor Contract",
+                            vendor_contract,
+                            "cost_center"
+                        )
+                    )
+
+                cost_center = cost_center_cache[vendor_contract]
+
+        contractual_rate = flt(bo_item.rate)
+
+        values = {
+            "price_list_rate": contractual_rate,
+            "rate": contractual_rate,
+            "blanket_order_rate": contractual_rate,
+            "discount_percentage": 0,
+            "discount_amount": 0,
+            "margin_type": None,
+            "margin_rate_or_amount": 0,
+            "item_tax_template": wanted_template,
+            "item_tax_rate": wanted_tax_rate
+        }
+
+        if cost_center:
+            values["cost_center"] = cost_center
+
+        for fieldname, value in values.items():
+            if not row.meta.has_field(fieldname):
+                continue
+
+            if row.get(fieldname) != value:
+                row.set(fieldname, value)
+                changed = True
+
+    return changed
+
 class PurchaseOrderBlanketOrderMixin:
     """Registered in hooks.py via extend_doctype_class for Purchase Order.
 
@@ -1022,7 +1283,7 @@ def update_blanket_order_ordered_value(doc, method=None):
         recompute_blanket_order_ordered_value(blanket_orders)
 
 
-def recompute_blanket_order_ordered_value(blanket_orders):
+def recompute_blanket_order_ordered_value_old(blanket_orders):
     blanket_orders = list(blanket_orders)
 
     totals = frappe.db.sql(
@@ -1051,6 +1312,16 @@ def recompute_blanket_order_ordered_value(blanket_orders):
             frappe.db.set_value(
                 "Blanket Order Item", row.name, "custom_ordered_value", value, update_modified=False
             )
+
+
+def recompute_blanket_order_ordered_value(blanket_orders):
+	# with blanket order row check
+    from oerp_custom.overrides.blanket_order_rows import (
+        sync_balances
+    )
+
+    sync_balances(blanket_orders)
+
 
 def get_dashboard_data(data):
     """Purchase Order > Connections: Equipment Timesheets and Hiring Receipts raised against

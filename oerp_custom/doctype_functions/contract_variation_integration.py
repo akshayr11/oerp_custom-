@@ -208,11 +208,27 @@ def validate_contract_scope(doc,method=None):
             original._apply_contracts(doc,other,original._contracts_by_item(contracts))
 
 
-def row_signature(r):
-    return (r.name,r.item_code,r.get('blanket_order') or '',r.get('custom_vendor_contract') or '',
-            r.get('uom') or '',flt(r.qty),flt(r.stock_qty),flt(r.conversion_factor),flt(r.rate),
-            flt(r.get('blanket_order_rate')),flt(r.get('net_amount')),r.get('item_tax_template') or '')
+# def row_signature(r):
+#     return (r.name,r.item_code,r.get('blanket_order') or '',r.get('custom_vendor_contract') or '',
+#             r.get('uom') or '',flt(r.qty),flt(r.stock_qty),flt(r.conversion_factor),flt(r.rate),
+#             flt(r.get('blanket_order_rate')),flt(r.get('net_amount')),r.get('item_tax_template') or '')
 
+def row_signature(r):
+    return (
+        r.name,
+        r.item_code,
+        r.get("blanket_order") or "",
+        r.get("custom_blanket_order_item") or "",
+        r.get("custom_vendor_contract") or "",
+        r.get("uom") or "",
+        flt(r.qty),
+        flt(r.stock_qty),
+        flt(r.conversion_factor),
+        flt(r.rate),
+        flt(r.get("blanket_order_rate")),
+        flt(r.get("net_amount")),
+        r.get("item_tax_template") or ""
+    )
 
 def lock_po_roots(doc,previous=None):
     roots=set()
@@ -326,13 +342,63 @@ def po_guard(doc,method=None):
 #         apply_blanket_order_item_tax(self)
 
 
+
+# class PurchaseOrderVariationMixin:
+#  old good
+
+#
+#     """Contract PO (rows from a Blanket Order): each row gets the Blanket Order row's rate, cost
+#     center and tax template (none if it has none - never the Item's default tax); with no taxed
+#     row the PO's tax lines are cleared."""
+#
+#     def set_missing_item_details(self, for_validate=False):
+#         super().set_missing_item_details(for_validate)
+#
+#         from oerp_custom.overrides.purchase_order import (
+#             apply_blanket_order_item_tax,
+#             set_contract_po_taxes
+#         )
+#
+#         apply_blanket_order_item_tax(self)
+#         set_contract_po_taxes(self)
+#
+#     def calculate_taxes_and_totals(self):
+#         from oerp_custom.overrides.purchase_order import (
+#             apply_blanket_order_item_tax,
+#             calculate_contract_taxes_and_totals,
+#             set_contract_po_taxes
+#         )
+#
+#         if not any(r.get('blanket_order') for r in self.get('items') or []):
+#             return super().calculate_taxes_and_totals()
+#
+#         apply_blanket_order_item_tax(self)
+#         set_contract_po_taxes(self)
+#         # ERPNext's own calculation would put the Item's default tax template back
+#         calculate_contract_taxes_and_totals(self)
+
 class PurchaseOrderVariationMixin:
 
-    """Contract PO (rows from a Blanket Order): each row gets the Blanket Order row's rate, cost
-    center and tax template (none if it has none - never the Item's default tax); with no taxed
-    row the PO's tax lines are cleared."""
+    def validate(self):
+        from oerp_custom.overrides.blanket_order_rows import (
+            install_po_validator
+        )
 
-    def set_missing_item_details(self, for_validate=False):
+        install_po_validator()
+
+        return super().validate()
+
+    def _validate_oerp_blanket_order_rows(self):
+        from oerp_custom.overrides.blanket_order_rows import (
+            validate_purchase_order_rows
+        )
+
+        return validate_purchase_order_rows(self)
+
+    def set_missing_item_details(
+        self,
+        for_validate=False
+    ):
         super().set_missing_item_details(for_validate)
 
         from oerp_custom.overrides.purchase_order import (
@@ -350,14 +416,16 @@ class PurchaseOrderVariationMixin:
             set_contract_po_taxes
         )
 
-        if not any(r.get('blanket_order') for r in self.get('items') or []):
+        if not any(
+            r.get("blanket_order")
+            for r in self.get("items") or []
+        ):
             return super().calculate_taxes_and_totals()
 
         apply_blanket_order_item_tax(self)
         set_contract_po_taxes(self)
-        # ERPNext's own calculation would put the Item's default tax template back
-        calculate_contract_taxes_and_totals(self)
 
+        calculate_contract_taxes_and_totals(self)
 
 @frappe.whitelist()
 def make_vendor_contract(source_name,target_doc=None):
@@ -384,7 +452,7 @@ def get_vendor_contract_details(vendor_contract):
 
 
 @frappe.whitelist()
-def make_purchase_order_from_blanket_order(source_name):
+def make_purchase_order_from_blanket_order_old(source_name):
     state=frappe.db.get_value('Blanket Order',source_name,['custom_is_superseded','docstatus',cv.BO_LINK],as_dict=True)
     if not state or state.docstatus!=1 or state.custom_is_superseded:
         frappe.throw(_('Use a submitted, non-superseded Blanket Order.'))
@@ -403,6 +471,54 @@ def make_purchase_order_from_blanket_order(source_name):
             row.custom_vendor_contract=contract
     return target
 
+
+@frappe.whitelist()
+def make_purchase_order_from_blanket_order(source_name):
+    state = frappe.db.get_value(
+        "Blanket Order",
+        source_name,
+        [
+            "custom_is_superseded",
+            "docstatus",
+            cv.BO_LINK
+        ],
+        as_dict=True
+    )
+
+    if (
+        not state
+        or state.docstatus != 1
+        or state.custom_is_superseded
+    ):
+        frappe.throw(
+            _(
+                "Use a submitted, non-superseded "
+                "Blanket Order."
+            )
+        )
+
+    contract = state.get(cv.BO_LINK)
+
+    if contract and frappe.db.get_value(
+        "Vendor Contract",
+        contract,
+        "custom_contract_status"
+    ) == "Superseded":
+        frappe.throw(
+            _("Vendor Contract has been superseded.")
+        )
+
+    from oerp_custom.overrides.purchase_order import (
+        make_purchase_order_from_blanket_order as original
+    )
+
+    target = original(source_name)
+
+    if target.doctype == "Purchase Order" and contract:
+        for row in target.items:
+            row.custom_vendor_contract = contract
+
+    return target
 
 @frappe.whitelist()
 def make_purchase_order(source_name,target_doc=None,args=None):
@@ -445,7 +561,7 @@ def guard_procurement_source(doc,method=None):
 
 
 @frappe.whitelist()
-def update_child_qty_rate(parent_doctype,trans_items,parent_doctype_name,child_docname='items'):
+def update_child_qty_rate_old(parent_doctype,trans_items,parent_doctype_name,child_docname='items'):
     """ERPNext v16.7.3 Update Items writes children before parent.save().
     Block this route BEFORE it writes anything when a contract variation exists.
     """
@@ -459,3 +575,157 @@ def update_child_qty_rate(parent_doctype,trans_items,parent_doctype_name,child_d
             frappe.throw(_('Update Items is disabled for POs in a contract variation chain. Use controlled cancellation/reissue or a further contract variation.'))
     from erpnext.controllers.accounts_controller import update_child_qty_rate as original
     return original(parent_doctype,trans_items,parent_doctype_name,child_docname)
+
+
+@frappe.whitelist()
+def update_child_qty_rate(
+    parent_doctype,
+    trans_items,
+    parent_doctype_name,
+    child_docname="items"
+):
+    if parent_doctype == "Purchase Order":
+        doc = frappe.get_doc(
+            parent_doctype,
+            parent_doctype_name
+        )
+
+        doc.check_permission("write")
+
+        roots = lock_po_roots(doc)
+
+        if any(
+            cv.managed(root, True)
+            for root in roots
+        ) or any(
+            cint(
+                frappe.db.get_value(
+                    "Blanket Order",
+                    r.blanket_order,
+                    "custom_is_superseded"
+                )
+            )
+            for r in doc.items
+            if r.get("blanket_order")
+        ):
+            frappe.throw(
+                _(
+                    "Update Items is disabled for POs in "
+                    "a contract variation chain. Use controlled "
+                    "cancellation/reissue or a further contract variation."
+                )
+            )
+
+    from erpnext.controllers.accounts_controller import (
+        update_child_qty_rate as original
+    )
+
+    if (
+        parent_doctype != "Purchase Order"
+        or not any(
+            r.get("blanket_order")
+            for r in doc.items
+        )
+    ):
+        return original(
+            parent_doctype,
+            trans_items,
+            parent_doctype_name,
+            child_docname
+        )
+
+    from oerp_custom.overrides.blanket_order_rows import (
+        document_names,
+        sync_balances,
+        validate_purchase_order_rows
+    )
+
+    if (
+        child_docname != "items"
+        or doc.docstatus != 1
+    ):
+        frappe.throw(
+            _("Use a submitted Purchase Order and its Items table.")
+        )
+
+    incoming = frappe.parse_json(trans_items)
+
+    previous_by_name = {
+        r.name: r
+        for r in doc.items
+    }
+
+    proposed = frappe.get_doc(doc.as_dict())
+    proposed.set("items", [])
+
+    seen = set()
+
+    for entry in incoming:
+        if not entry.get("item_code"):
+            continue
+
+        name = entry.get("docname")
+
+        if (
+            not name
+            or name not in previous_by_name
+            or name in seen
+        ):
+            frappe.throw(
+                _(
+                    "For Blanket Order POs, Update Items can "
+                    "only edit or remove existing rows. "
+                    "Create a new PO from the Blanket Order "
+                    "to add items."
+                )
+            )
+
+        seen.add(name)
+
+        old = previous_by_name[name]
+
+        if entry.get("item_code") != old.item_code:
+            frappe.throw(
+                _(
+                    "The source item cannot be changed "
+                    "through Update Items."
+                )
+            )
+
+        row = proposed.append(
+            "items",
+            old.as_dict()
+        )
+
+        for key in (
+            "qty",
+            "rate",
+            "uom",
+            "conversion_factor"
+        ):
+            if key in entry:
+                row.set(key, entry[key])
+
+        row.stock_qty = (
+            flt(row.qty)
+            * flt(row.conversion_factor)
+        )
+
+    validate_purchase_order_rows(
+        proposed,
+        previous=doc
+    )
+
+    affected = document_names(doc)
+
+    result = original(
+        parent_doctype,
+        trans_items,
+        parent_doctype_name,
+        child_docname
+    )
+
+    sync_balances(affected)
+
+    return result
+
