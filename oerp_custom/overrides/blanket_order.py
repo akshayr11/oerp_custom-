@@ -326,13 +326,34 @@ def items_not_allowed(service_type, item_codes):
     return bad
 
 
+# class BlanketOrderHiringMixin:
+#
+#     def validate_duplicate_items(self):
+#         if self.get(SERVICE_TYPE_FIELD) == "Hiring":
+#             return
+#
+#         super().validate_duplicate_items()
+
 class BlanketOrderHiringMixin:
 
     def validate_duplicate_items(self):
+        if self.blanket_order_type == "Purchasing":
+            return
+
         if self.get(SERVICE_TYPE_FIELD) == "Hiring":
             return
 
-        super().validate_duplicate_items()
+        return super().validate_duplicate_items()
+
+    def update_ordered_qty(self):
+        if self.blanket_order_type != "Purchasing":
+            return super().update_ordered_qty()
+
+        from oerp_custom.overrides.blanket_order_rows import (
+            sync_balances
+        )
+
+        sync_balances([self.name])
 
 
 def validate_items_for_service_type(doc, method=None):
