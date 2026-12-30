@@ -35,6 +35,11 @@ def setup_complaint_maintenance_fields():
     setup_meter_reading_fields()
     setup_plan_assignment_fields()
 
+    # hired equipment: status, location, custodian, Equipment Log (needs Meter Type above)
+    from oerp_custom.overrides.equipment_register import setup_equipment_register_fields
+
+    setup_equipment_register_fields()
+
 
 def setup_cmr_fields():
     if not frappe.db.exists("DocType", DOCTYPE):

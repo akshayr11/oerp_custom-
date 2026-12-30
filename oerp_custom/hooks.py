@@ -55,6 +55,7 @@ doctype_js = {
     ],
     "Purchase Receipt": "public/js/purchase_receipt.js",
     "Request for Quotation": "public/js/rfq.js",
+    "Equipment Register": "public/js/equipment_register.js",
     "Supplier": "public/js/supplier.js",
     "Supplier Quotation": "public/js/supplier_quotation.js",
     "Payment Entry": "public/js/payment_entry.js",
@@ -223,9 +224,18 @@ doc_events = {
         "validate": "oerp_custom.overrides.workflow_approval_tracking.track_workflow_approver",
     },
 
+    "Equipment Register": {
+        # hired equipment: mobilization, Equipment Log, Reg No copied to contract / BO / PO rows
+        "validate": "oerp_custom.overrides.equipment_register.validate",
+        "on_update": "oerp_custom.overrides.equipment_register.on_update",
+    },
+
     "Asset Movement": {
-        # A chosen Asset must belong to this movement's own Hiring Contract.
+        # hired rows: mobilized Equipment Register entries on a valid contract
         "validate": "oerp_custom.overrides.asset_movement.validate_hired_asset_contract",
+        # the register's location / custodian follow the movement
+        "on_submit": "oerp_custom.overrides.asset_movement.on_submit",
+        "on_cancel": "oerp_custom.overrides.asset_movement.on_cancel",
     },
 
     "Equipment Timesheet": {
@@ -264,6 +274,8 @@ doc_events = {
         ],
         "on_submit": [
             "oerp_custom.doctype_functions.contract_variation_integration.create_blanket_order_on_submit",
+            # after oerp_projects' Equipment Register sync: rows without a Reg No get a register too
+            "oerp_custom.overrides.equipment_register.sync_hired_registers",
         ],
         "before_cancel": [
             "oerp_custom.overrides.vendor_contract.block_cancel_if_purchase_orders",
@@ -273,6 +285,7 @@ doc_events = {
         "before_update_after_submit": [
             "oerp_custom.doctype_functions.contract_variation_integration.guard_history_update",
         ],
+        "on_update_after_submit": "oerp_custom.overrides.equipment_register.sync_hired_registers",
     },
     # fleet_ms: Vehicle or Other Equipment (Equipment Register without a fleet)
     "Complaint Maintenance Registration": {

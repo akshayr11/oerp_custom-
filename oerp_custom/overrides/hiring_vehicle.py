@@ -119,11 +119,13 @@ def get_po_contract_units(purchase_order):
 		if row.custom_vendor_contract not in contract_items_cache:
 			contract_items_cache[row.custom_vendor_contract] = _with_effective_frequency(
 				[
-					frappe._dict({**c, "equipment": c.item, "vehicle_number": c.pop("reg_no")})
+					frappe._dict(
+						{**c, "equipment": c.item, "vehicle_number": c.pop("reg_no"), "vendor_contract_item": c.pop("name")}
+					)
 					for c in frappe.get_all(
 						"Vendor Contract Items Table",
 						filters={"parent": row.custom_vendor_contract, "parenttype": "Vendor Contract"},
-						fields=["item", "rate", "uom", "frequency", "reg_no", "item_tax_template"],
+						fields=["name", "item", "rate", "uom", "frequency", "reg_no", "item_tax_template"],
 					)
 				]
 			)
@@ -146,6 +148,27 @@ def get_po_contract_units(purchase_order):
 					}
 				)
 			)
+	return _with_registers(units)
+
+
+def _with_registers(units):
+	"""Each unit's Equipment Register (HIR-<contract row>) and whether it can go on a timesheet:
+	only Mobilized equipment with a Reg No (oerp_custom.overrides.equipment_register)."""
+	from oerp_custom.overrides.equipment_register import has_status_field, is_mobilized
+
+	if not units or not has_status_field():
+		return units
+	for unit in units:
+		register = f"HIR-{unit.get('vendor_contract_item')}"
+		if not unit.get("vendor_contract_item") or not frappe.db.exists("Equipment Register", register):
+			unit.mobilized, unit.not_mobilized_reason = False, _(
+				"{0} has no Equipment Register entry; it is created when the Hiring Vendor Contract {1} is Active."
+			).format(frappe.bold(unit.get("equipment_name") or unit.get("equipment")), unit.get("vendor_contract") or "")
+			continue
+		unit.equipment_register = register
+		unit.mobilized, unit.not_mobilized_reason = is_mobilized(register)
+		if unit.mobilized:
+			unit.vehicle_number = frappe.db.get_value("Equipment Register", register, "reg_no")
 	return units
 
 

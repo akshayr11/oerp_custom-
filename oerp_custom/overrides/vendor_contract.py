@@ -239,7 +239,7 @@ def validate_items_for_service_type(doc, method=None):
 
 
 def validate_hiring_fields(doc, method=None):
-	"""Hiring: Reg No mandatory on every item row.
+	"""Hiring: Reg No is optional (entered in the Equipment Register later); a reminder if missing.
 	Other types: Cost Center and Total Operational Hours are hidden, so cleared."""
 	if doc.get("service_type") != "Hiring":
 		if doc.get("total_operational_hours"):
@@ -254,11 +254,14 @@ def validate_hiring_fields(doc, method=None):
 		if r.get("item") and not (r.get("reg_no") or "").strip()
 	]
 	if missing:
-		frappe.throw(
-			_("Reg No is mandatory for a Hiring contract. Missing in row(s): {0}").format(
+		# not mandatory: the Reg No is entered later in the Equipment Register, before mobilization
+		frappe.msgprint(
+			_("Reg No not entered in row(s) {0}. Enter it in the Equipment Register before mobilizing the equipment.").format(
 				", ".join(missing)
 			),
-			title=_("Reg No Required"),
+			title=_("Reg No"),
+			indicator="blue",
+			alert=True,
 		)
 
 

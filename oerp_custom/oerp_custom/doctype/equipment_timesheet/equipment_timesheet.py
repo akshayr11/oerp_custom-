@@ -61,6 +61,7 @@ class EquipmentTimesheet(Document):
 		self.set_month_label()
 		units = self.resolve_units()
 		self.set_contract_units(units)
+		self.validate_mobilized(units)
 		self.set_traceability(units)
 		self.validate_row_dates()
 		self.calculate_hours(units)
@@ -118,6 +119,25 @@ class EquipmentTimesheet(Document):
 				row.cost_center = unit.cost_center
 			if not row.rate:
 				row.rate = unit.rate
+
+	def validate_mobilized(self, units):
+		"""Vendor Contract equipment goes on a timesheet only when Mobilized in the Equipment
+		Register, with a Reg No (oerp_custom.overrides.equipment_register)."""
+		from oerp_custom.overrides.hiring_vehicle import find_unit
+
+		if not self.purchase_order or not units:
+			return
+		for row in self.get("details") or []:
+			if not row.equipment:
+				continue
+			unit = find_unit(units, row.equipment, row.vehicle_number, self.purchase_order, throw=False)
+			if unit and unit.get("mobilized") is False:
+				frappe.throw(
+					_("Row {0}: {1} Mobilize it in the Equipment Register first.").format(row.idx, unit.not_mobilized_reason),
+					title=_("Equipment Not Mobilized"),
+				)
+			if unit and unit.get("mobilized"):
+				row.vehicle_number = unit.vehicle_number
 
 	def throw_missing_operational_hours(self, row, unit):
 		if self.hiring_contract:

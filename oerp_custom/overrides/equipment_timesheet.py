@@ -106,7 +106,16 @@ def get_po_units(purchase_order):
 	"""Backs the "Get -> Equipment from Purchase Order" button, mirroring
 	get_equipment_from_contract's own frappe.client.get call for the Hiring Contract path.
 	"""
-	return get_po_units_with_thresholds(purchase_order)
+	units = get_po_units_with_thresholds(purchase_order)
+	# only Mobilized equipment with a Reg No goes on a timesheet
+	skipped = [u.not_mobilized_reason for u in units if u.get("mobilized") is False]
+	if skipped:
+		frappe.msgprint(
+			"<br>".join(skipped),
+			title=_("Left out: not mobilized in the Equipment Register"),
+			indicator="orange",
+		)
+	return [u for u in units if u.get("mobilized") is not False]
 
 
 @frappe.whitelist()

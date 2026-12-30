@@ -3,14 +3,20 @@
 Hired equipment is never an Asset, so it can't go in the core table (Asset Movement Item.asset is
 a mandatory Link to Asset). Hired rows come from the Equipment Register instead: every register
 with Equipment Source = Hired whose Vendor Contract is valid on the movement date (submitted,
-Active, start <= date <= end). Each row carries its register, contract, equipment (the contract
+Active, start <= date <= end) and Status = Mobilized. Each row carries its register, contract, equipment (the contract
 item), Reg. No. and Project (the contract's WBS by default, editable). Both tables have a Project
 column.
+
+Submitting the movement moves the register to the row's target location / new custodian (the only
+way to change them once it's mobilized); cancelling moves it back
+(oerp_custom.overrides.equipment_register.apply_asset_movement).
 """
 
 import frappe
 from frappe import _
 from frappe.utils import getdate, nowdate
+
+from oerp_custom.overrides.equipment_register import MOBILIZED, apply_asset_movement, has_status_field
 
 INVALID_CONTRACT_STATUSES = ("Superseded", "Terminated", "Cancelled", "Expired", "Closed")
 
@@ -38,18 +44,27 @@ def _valid_contracts(date, company=None):
 	return contracts
 
 
+def _register_filters(contracts):
+	"""Hired, enabled, mobilized equipment on one of the contracts."""
+	filters = {"equipment_source": "Hired", "disabled": 0, "vendor_contract": ("in", list(contracts))}
+	if has_status_field():
+		filters["custom_equipment_status"] = MOBILIZED
+	return filters
+
+
 def _hired_registers(date, company=None, names=None):
 	"""Equipment Register rows (Hired, enabled) on a contract valid on date, as movement rows."""
 	contracts = _valid_contracts(date, company)
 	if not contracts:
 		return []
-	filters = {"equipment_source": "Hired", "disabled": 0, "vendor_contract": ("in", list(contracts))}
+	filters = _register_filters(contracts)
 	if names:
 		filters["name"] = ("in", list(names))
 	registers = frappe.get_all(
 		"Equipment Register",
 		filters=filters,
-		fields=["name", "equipment_name", "reg_no", "vendor_contract", "vendor_contract_item"],
+		fields=["name", "equipment_name", "reg_no", "vendor_contract", "vendor_contract_item"]
+		+ (["custom_location", "custom_custodian"] if has_status_field() else []),
 		order_by="equipment_name asc, name asc",
 	)
 	items = {
@@ -73,6 +88,8 @@ def _hired_registers(date, company=None, names=None):
 				vendor_contract=r.vendor_contract,
 				project=contract.wbs,
 				company=contract.company,
+				source_location=r.get("custom_location"),
+				from_employee=r.get("custom_custodian"),
 			)
 		)
 	return rows
@@ -95,7 +112,7 @@ def hired_register_query(doctype, txt, searchfield, start, page_len, filters):
 		return []
 	return frappe.get_all(
 		"Equipment Register",
-		filters={"equipment_source": "Hired", "disabled": 0, "vendor_contract": ("in", list(contracts))},
+		filters=_register_filters(contracts),
 		or_filters=[["name", "like", f"%{txt}%"], ["equipment_name", "like", f"%{txt}%"], ["reg_no", "like", f"%{txt}%"]],
 		fields=["name", "equipment_name", "reg_no"],
 		order_by="equipment_name asc",
@@ -116,7 +133,7 @@ def get_hired_register_details(equipment_register, transaction_date=None, compan
 
 
 def _not_valid_message(register, date):
-	return _("{0} is not hired equipment on a Vendor Contract valid on {1}.").format(
+	return _("{0} is not mobilized hired equipment on a Vendor Contract valid on {1}.").format(
 		frappe.bold(register), frappe.format(getdate(date or nowdate()), {"fieldtype": "Date"})
 	)
 
@@ -150,3 +167,17 @@ def validate_hired_asset_contract(doc, method=None):
 				row.set(field, details[field])
 		if not row.get("project"):
 			row.project = details.project
+		# moved from where it is now, from its current custodian
+		for field in ("source_location", "from_employee"):
+			if details.get(field):
+				row.set(field, details[field])
+		if not row.get("target_location") and not row.get("to_employee"):
+			frappe.throw(_("Row #{0}: enter the Target Location or the To Employee.").format(row.idx))
+
+
+def on_submit(doc, method=None):
+	apply_asset_movement(doc)
+
+
+def on_cancel(doc, method=None):
+	apply_asset_movement(doc, cancel=True)

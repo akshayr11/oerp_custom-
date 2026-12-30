@@ -36,7 +36,8 @@ frappe.ui.form.on("Hired Asset Movement Item", {
 			},
 			callback(r) {
 				const d = r.message || {};
-				["equipment", "equipment_name", "vehicle_number", "vendor_contract", "company"].forEach((f) => {
+				// source location / from employee: where it is now and its custodian (Equipment Register)
+				["equipment", "equipment_name", "vehicle_number", "vendor_contract", "company", "source_location", "from_employee"].forEach((f) => {
 					frappe.model.set_value(cdt, cdn, f, d[f] || "");
 				});
 				if (!row.project && d.project) {
@@ -55,7 +56,7 @@ function fetch_hired_items(frm) {
 		callback(r) {
 			const rows = r.message || [];
 			if (!rows.length) {
-				frappe.msgprint(__("No hired equipment on a Vendor Contract valid on this date."));
+				frappe.msgprint(__("No mobilized hired equipment on a Vendor Contract valid on this date."));
 				return;
 			}
 			// keep what was already entered (locations, employees, project) for registers still listed
@@ -67,9 +68,9 @@ function fetch_hired_items(frm) {
 				frm.add_child("custom_hired_items", {
 					...d,
 					project: old.project || d.project,
-					source_location: old.source_location,
+					source_location: d.source_location || old.source_location,
 					target_location: old.target_location,
-					from_employee: old.from_employee,
+					from_employee: d.from_employee || old.from_employee,
 					to_employee: old.to_employee,
 				});
 			});
