@@ -4,6 +4,10 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt, getdate, today
 
+from .contract_variation_rows import (
+    blanket_contract_rows, contract_lineage, contract_rows, source_mr_row, variation_rows,
+)
+
 TYPES = ('Date Variation', 'Item Variation', 'Date and Item Variation')
 BO_LINK = 'custom_vendor_contract'
 EPS = 0.000001
@@ -40,12 +44,22 @@ def root_for_contract(name):
             if row.custom_original_vendor_contract else row.material_request)
 
 
-def managed(root, lock=False):
+def managed(root, lock=False, original_contract=None):
     if not root:
         return False
     return bool(frappe.db.sql('''SELECT name FROM `tabMaterial Request`
         WHERE custom_original_material_request=%s AND custom_is_contract_variation=1
-        AND docstatus<2 LIMIT 1''' + (' FOR UPDATE' if lock else ''), (root,)))
+        AND docstatus<2''' + (' AND custom_original_vendor_contract=%s' if original_contract else '')
+        + ' LIMIT 1' + (' FOR UPDATE' if lock else ''), (root, original_contract) if original_contract else (root,)))
+
+
+def original_contract_of(name):
+    if name:
+        return frappe.db.get_value('Vendor Contract', name, 'custom_original_vendor_contract') or name
+
+
+def contract_managed(name, lock=False):
+    return bool(name and managed(root_for_contract(name), lock, original_contract_of(name)))
 
 
 def only(rows, label, optional=False):
@@ -54,11 +68,13 @@ def only(rows, label, optional=False):
     return rows[0] if rows else None
 
 
-def context(root, lock=False):
+def context(root, lock=False, original_contract=None):
     suffix = ' FOR UPDATE' if lock else ''
     original = only(frappe.db.sql('''SELECT name FROM `tabVendor Contract`
         WHERE material_request=%s AND docstatus=1
-        AND COALESCE(custom_is_variation_contract,0)=0''' + suffix, (root,), pluck=True),
+        AND COALESCE(custom_is_variation_contract,0)=0'''
+        + (' AND name=%s' if original_contract else '') + suffix,
+        (root, original_contract) if original_contract else (root,), pluck=True),
         'original Vendor Contract')
     contracts = frappe.db.sql('''SELECT name, custom_contract_status FROM `tabVendor Contract`
         WHERE docstatus=1 AND (name=%s OR custom_original_vendor_contract=%s)''' + suffix,
@@ -75,8 +91,9 @@ def context(root, lock=False):
     if any(r.custom_vendor_contract != active and not cint(r.custom_is_superseded) for r in orders):
         frappe.throw(_('A historical Blanket Order is not marked superseded.'))
     latest = frappe.db.sql('''SELECT name, custom_variation_number FROM `tabMaterial Request`
-        WHERE custom_original_material_request=%s AND docstatus=1 AND custom_variation_applied=1
-        ORDER BY custom_variation_number DESC LIMIT 1''' + suffix, (root,), as_dict=True)
+        WHERE custom_original_material_request=%s AND custom_original_vendor_contract=%s
+        AND docstatus=1 AND custom_variation_applied=1
+        ORDER BY custom_variation_number DESC LIMIT 1''' + suffix, (root, original), as_dict=True)
     original_bo = frappe.db.sql('''SELECT name FROM `tabBlanket Order` WHERE custom_vendor_contract=%s
         AND docstatus=1 ORDER BY creation, name LIMIT 1''' + suffix, (original,), pluck=True)
     return frappe._dict(root=root, original=original, active=active, bo=bo, contracts=names,
@@ -85,49 +102,61 @@ def context(root, lock=False):
         number=cint(latest[0].custom_variation_number)+1 if latest else 1)
 
 
-def pending(root, exclude=''):
+def pending(root, exclude='', original_contract=None):
     rows = frappe.db.sql('''SELECT name FROM `tabMaterial Request` WHERE
         custom_original_material_request=%s AND custom_is_contract_variation=1
-        AND docstatus<2 AND COALESCE(custom_variation_applied,0)=0 AND name!=%s FOR UPDATE''',
-        (root, exclude or ''))
+        AND docstatus<2 AND COALESCE(custom_variation_applied,0)=0 AND name!=%s'''
+        + (' AND custom_original_vendor_contract=%s' if original_contract else '') + ' FOR UPDATE',
+        (root, exclude or '', original_contract) if original_contract else (root, exclude or ''))
     if rows:
         frappe.throw(_('Contract Variation {0} is already pending.').format(rows[0][0]))
 
 
-def unique_items(rows, key):
-    result = {}
-    for r in rows:
-        code = r.get(key)
-        if not code or code in result:
-            frappe.throw(_('Missing or duplicate item {0}; one row per item code is required.').format(code))
-        result[code] = r
-    return result
+def commitments(ctx, lock=False):
+    """Track submitted PO commitments by exact contract and Blanket Order child rows."""
+    from oerp_custom.overrides.blanket_order_rows import resolve_row
 
-
-def commitments(orders, lock=False):
-    """
-        All submitted POs, including closed POs: preserve historical commitments.
-    """
     totals = defaultdict(lambda: frappe._dict(qty=0.0, value=0.0, uom=None, currency=None))
     by_bo = defaultdict(float)
-    if not orders:
+    if not ctx.orders:
         return totals, by_bo
-    rows = frappe.db.sql('''SELECT i.item_code, i.qty, i.stock_qty, i.conversion_factor,
-        i.net_amount, i.uom, i.stock_uom, p.currency, i.blanket_order
-        FROM `tabPurchase Order Item` i JOIN `tabPurchase Order` p ON p.name=i.parent
-        WHERE p.docstatus=1 AND i.blanket_order IN %s''' + (' FOR UPDATE' if lock else ''),
-        (tuple(orders),), as_dict=True)
-    for r in rows:
-        if (r.uom != r.stock_uom or abs(flt(r.conversion_factor)-1)>EPS
-                or abs(flt(r.stock_qty)-flt(r.qty))>EPS or flt(r.qty)<0):
-            frappe.throw(_('Non-stock UOM or inconsistent ordered quantity for {0}. Reconcile before varying.').format(r.item_code))
-        x = totals[r.item_code]
-        if (x.uom and x.uom != r.uom) or (x.currency and x.currency != r.currency):
-            frappe.throw(_('Mixed UOM or currency for {0}.').format(r.item_code))
-        x.qty += flt(r.stock_qty)
-        x.value += flt(r.net_amount)
-        x.uom, x.currency = r.uom, r.currency
-        by_bo[(r.blanket_order, r.item_code)] += flt(r.stock_qty)
+
+    contracts, lineages = contract_lineage(ctx, lock)
+    active_rows = {origin: name for name, origin in lineages[ctx.active].items()}
+    bo_rows = []
+    row_keys = {}
+    for name in ctx.orders:
+        bo = frappe.get_doc("Blanket Order", name, for_update=lock)
+        contract_name = bo.get(BO_LINK)
+        if contract_name not in contracts:
+            frappe.throw(_("Blanket Order {0} has an invalid contract reference.").format(name))
+        for contract_item, row in blanket_contract_rows(bo, contracts[contract_name]).items():
+            origin = lineages[contract_name][contract_item]
+            row_keys[row.name] = active_rows.get(origin, origin)
+            bo_rows.append(row)
+
+    rows = frappe.db.sql("""
+        SELECT i.name, i.idx, i.item_code, i.qty, i.stock_qty, i.conversion_factor,
+            i.net_amount, i.uom, i.stock_uom, p.currency, i.blanket_order,
+            i.custom_blanket_order_item, i.custom_reg_no
+        FROM `tabPurchase Order Item` i
+        JOIN `tabPurchase Order` p ON p.name = i.parent
+        WHERE p.docstatus = 1 AND i.blanket_order IN %s
+        """ + (" FOR UPDATE" if lock else ""), (tuple(ctx.orders),), as_dict=True)
+    for row in rows:
+        if (row.uom != row.stock_uom or abs(flt(row.conversion_factor) - 1) > EPS
+                or abs(flt(row.stock_qty) - flt(row.qty)) > EPS or flt(row.qty) < 0):
+            frappe.throw(_("Inconsistent ordered quantity or UOM for PO item {0}.").format(row.name))
+        source = resolve_row(row, bo_rows)
+        if row.get("custom_reg_no") and source.get("custom_reg_no") and row.custom_reg_no != source.custom_reg_no:
+            frappe.throw(_("PO item {0} has a conflicting registration number.").format(row.name))
+        total = totals[row_keys[source.name]]
+        if (total.uom and total.uom != row.uom) or (total.currency and total.currency != row.currency):
+            frappe.throw(_("Mixed UOM or currency for PO item {0}.").format(row.name))
+        total.qty += flt(row.stock_qty)
+        total.value += flt(row.net_amount)
+        total.uom, total.currency = row.uom, row.currency
+        by_bo[source.name] += flt(row.stock_qty)
     return totals, by_bo
 
 
@@ -139,13 +168,16 @@ def check_read(ctx):
 
 
 def check_untracked_commitments(ctx):
-    rows = frappe.db.sql('''SELECT p.name, i.blanket_order FROM `tabPurchase Order Item` i
+    rows = frappe.db.sql('''SELECT p.name, i.blanket_order, i.custom_vendor_contract FROM `tabPurchase Order Item` i
         JOIN `tabPurchase Order` p ON p.name=i.parent
         LEFT JOIN `tabMaterial Request Item` mri ON mri.name=i.material_request_item
         WHERE p.docstatus=1 AND (i.custom_vendor_contract IN %s OR i.material_request=%s OR mri.parent=%s)
         FOR UPDATE''', (ctx.contracts, ctx.root, ctx.root), as_dict=True)
     for r in rows:
         if r.blanket_order not in ctx.orders:
+            other = frappe.db.get_value('Blanket Order', r.blanket_order, BO_LINK) if r.blanket_order else None
+            if other and r.custom_vendor_contract not in ctx.contracts and root_for_contract(other) == ctx.root and original_contract_of(other) != ctx.original:
+                continue
             frappe.throw(_('PO {0} is linked to this contract/MR without a matching Blanket Order. Reconcile it before varying.').format(r.name))
 
 
@@ -175,9 +207,10 @@ def validate_chain(ctx, original_mr, vc):
         frappe.throw(_('Contract chain has inconsistent supplier, company or contract number.'))
     if vc.service_type not in ('Material','Service','Hiring','Assets') or mr_contract_type(original_mr)!=vc.service_type:
         frappe.throw(_('Original Material Request type must match the Vendor Contract type.'))
-    old = unique_items(vc.vendor_contract_items_table,'item')
+    old = contract_rows(vc)
     currency = get_contract_currency(old)
-    for code,r in old.items():
+    for r in old.values():
+        code = r.item
         if not r.uom or r.uom!=frappe.db.get_value('Item',code,'stock_uom'):
             frappe.throw(_('Contract item {0} must use stock UOM in this release.').format(code))
         if flt(r.qty)<=0 or flt(r.rate)<0:
@@ -196,17 +229,19 @@ def validate_chain(ctx, original_mr, vc):
 def validate_active_entitlement(ctx,old,ordered,by_bo):
     """Fail closed if source data is inconsistent. Never transfer phantom balances."""
     active = frappe.get_doc('Blanket Order',ctx.bo,for_update=True) if ctx.bo else None
-    rows = unique_items(active.items,'item_code') if active else {}
-    for code,x in ordered.items():
-        if x.qty>EPS and code not in old:
-            frappe.throw(_('Historical ordered item {0} is missing from active contract.').format(code))
-    for code,r in old.items():
-        x = ordered[code]
+    vc = frappe.get_doc('Vendor Contract', ctx.active, for_update=True)
+    rows = blanket_contract_rows(active, vc) if active else {}
+    for key,x in ordered.items():
+        if x.qty>EPS and key not in old:
+            frappe.throw(_('Historical ordered item {0} is missing from active contract.').format(key))
+    for key,r in old.items():
+        code = f'{r.item} / {r.name}'
+        x = ordered[key]
         if x.uom and x.uom!=r.uom or x.currency and x.currency!=r.currency:
             frappe.throw(_('Historical order currency/UOM differs for {0}.').format(code))
-        current = rows.get(code)
+        current = rows.get(key)
         remaining = flt(r.qty)-x.qty
-        actual_active = by_bo[(ctx.bo,code)] if ctx.bo else 0
+        actual_active = by_bo[current.name] if current else 0
         if remaining < -EPS:
             frappe.throw(_('Contract quantity is below committed quantity for {0}.').format(code))
         if current:
@@ -221,30 +256,45 @@ def validate_active_entitlement(ctx,old,ordered,by_bo):
 
 
 @frappe.whitelist()
-def get_contract_variation_context(material_request):
+def get_contract_variation_context(material_request, original_vendor_contract=None):
     mr=frappe.get_doc('Material Request',material_request)
     mr.check_permission('read')
     if not enabled() or mr.docstatus!=1:
         return None
     root=root_of(mr)
+    selected=mr.get('custom_original_vendor_contract') or original_vendor_contract
     originals=frappe.db.sql('''SELECT name FROM `tabVendor Contract` WHERE material_request=%s
         AND docstatus=1 AND COALESCE(custom_is_variation_contract,0)=0''',(root,),pluck=True)
-    if len(originals)!=1:
-        return None
-    ctx=context(root)
-    for dt,name in [('Material Request',ctx.root),('Vendor Contract',ctx.original),('Vendor Contract',ctx.active),('Blanket Order',ctx.bo)]:
-        if name and not frappe.has_permission(dt, 'read', name):
-            return None
-    vc=frappe.get_doc('Vendor Contract',ctx.active)
-    return dict(original_material_request=root,original_vendor_contract=ctx.original,
-        active_vendor_contract=ctx.active,active_blanket_order=ctx.bo,contract_no=vc.contract_no,
-        vendor=vc.vendor,contract_start_date=vc.contract_start_date,contract_end_date=vc.contract_end_date,
-        next_variation_number=ctx.number,contract_type=vc.service_type)
+    if selected and selected not in originals:
+        frappe.throw(_('Selected Vendor Contract does not belong to this Material Request.'))
+    options=[]
+    for original in originals:
+        if selected and selected!=original:
+            continue
+        if not frappe.has_permission('Vendor Contract','read',original):
+            continue
+        # Existing workflow requires the original contract to allow variation.
+        if not cint(frappe.db.get_value('Vendor Contract',original,'custom_variation_allowed')):
+            continue
+        ctx=context(root,original_contract=original)
+        if any(name and not frappe.has_permission(dt,'read',name) for dt,name in
+               [('Vendor Contract',ctx.active),('Blanket Order',ctx.bo)]):
+            continue
+        vc=frappe.get_doc('Vendor Contract',ctx.active)
+        if not cint(vc.get('custom_variation_allowed')):
+            continue
+        options.append(dict(original_material_request=root,original_vendor_contract=ctx.original,
+            active_vendor_contract=ctx.active,active_blanket_order=ctx.bo,contract_no=vc.contract_no,
+            vendor=vc.vendor,contract_start_date=vc.contract_start_date,contract_end_date=vc.contract_end_date,
+            next_variation_number=ctx.number,contract_type=vc.service_type))
+    if len(options)==1:
+        return options[0]
+    return dict(contracts=options) if options else None
 
 
 @frappe.whitelist(methods=['POST'])
 def create_variation_material_request(material_request,variation_type,variation_reason,
-                                      revised_start_date=None,revised_end_date=None):
+                                      revised_start_date=None,revised_end_date=None,original_vendor_contract=None):
     require_enabled()
     if variation_type not in TYPES or not (variation_reason or '').strip():
         frappe.throw(_('Variation type and reason are required.'))
@@ -254,14 +304,15 @@ def create_variation_material_request(material_request,variation_type,variation_
         frappe.throw(_('Use the original or an applied, submitted Variation MR.'))
     root=root_of(source)
     lock_chain(root)
-    pending(root)
-    ctx=context(root,True)
+    selected=source.get('custom_original_vendor_contract') or original_vendor_contract
+    ctx=context(root,True,selected)
+    pending(root,original_contract=ctx.original)
     check_read(ctx)
     original=frappe.get_doc('Material Request',root,for_update=True)
     vc=frappe.get_doc('Vendor Contract',ctx.active,for_update=True)
     old,currency=validate_chain(ctx,original,vc)
     check_untracked_commitments(ctx)
-    ordered,by_bo=commitments(ctx.orders,True)
+    ordered,by_bo=commitments(ctx,True)
     validate_active_entitlement(ctx,old,ordered,by_bo)
     mr=frappe.new_doc('Material Request')
     for key in ('company','material_request_type','naming_series','capital_id','letter_head',
@@ -278,25 +329,26 @@ def create_variation_material_request(material_request,variation_type,variation_
         custom_previous_end_date=vc.contract_end_date,custom_revised_start_date=revised_start_date or vc.contract_start_date,
         custom_revised_end_date=revised_end_date or vc.contract_end_date,custom_variation_reason=variation_reason,
         custom_contract_number=vc.contract_no,custom_variation_currency=currency))
-    previous_mr=frappe.get_doc('Material Request',ctx.previous_mr,for_update=True)
-    source_rows={r.item_code:r for r in original.items}
-    source_rows.update({r.item_code:r for r in previous_mr.items})
-    for code,r in old.items():
-        old_mr_row=source_rows.get(code)
+    source_mr=frappe.get_doc('Material Request',vc.material_request,for_update=True)
+    for key,r in old.items():
+        code=r.item
+        old_mr_row=source_mr_row(r,source_mr)
         row=dict(item_code=code,item_name=r.item_name,description=r.item_description,uom=r.uom,
                  stock_uom=r.uom,conversion_factor=1,qty=r.qty,stock_qty=r.qty,rate=r.rate,
                  price_list_rate=r.rate,amount=flt(r.qty)*flt(r.rate),schedule_date=mr.schedule_date,
                  warehouse=(old_mr_row.warehouse if old_mr_row else mr.get('set_warehouse')),
                  custom_previous_contract_qty=r.qty,custom_previous_contract_rate=r.rate,
-                 custom_revised_contract_rate=r.rate,custom_cumulative_ordered_qty=ordered[code].qty,
-                 custom_cumulative_ordered_value=ordered[code].value,
-                 custom_outstanding_contract_qty=flt(r.qty)-ordered[code].qty,
+                 custom_revised_contract_rate=r.rate,custom_cumulative_ordered_qty=ordered[key].qty,
+                 custom_cumulative_ordered_value=ordered[key].value,
+                 custom_outstanding_contract_qty=flt(r.qty)-ordered[key].qty,
                  custom_variation_action='No Change',custom_previous_contract_item=r.name,
                  custom_contract_currency=currency,custom_contract_item_tax_template=r.item_tax_template,
                  custom_contract_reg_no=r.get('reg_no'))
         if old_mr_row:
             for key in ('cost_center','expense_account','project'):
                 if old_mr_row.get(key): row[key]=old_mr_row.get(key)
+        if r.get('custom_cost_center'):
+            row['cost_center']=r.custom_cost_center
         mr.append('items',row)
     mr.flags.contract_variation_generated=True
     mr.insert()  # normal create permission and workflow apply
@@ -332,8 +384,8 @@ def validate_contract_variation(doc,method=None,strict=True):
     if not root or root==doc.name:
         frappe.throw(_('Invalid original Material Request.'))
     lock_chain(root)
-    ctx=context(root,True)
-    pending(root,doc.name)
+    ctx=context(root,True,doc.custom_original_vendor_contract)
+    pending(root,doc.name,ctx.original)
     if (doc.custom_previous_material_request,doc.custom_previous_vendor_contract,
         doc.custom_previous_blanket_order or None,doc.custom_original_vendor_contract)!=(
             ctx.previous_mr,ctx.active,ctx.bo or None,ctx.original):
@@ -366,20 +418,21 @@ def validate_contract_variation(doc,method=None,strict=True):
         if outside:
             frappe.throw(_('Revised dates exclude existing PO {0}.').format(outside[0][0]))
     check_untracked_commitments(ctx)
-    ordered,by_bo=commitments(ctx.orders,True)
+    ordered,by_bo=commitments(ctx,True)
     validate_active_entitlement(ctx,old,ordered,by_bo)
-    new=unique_items(doc.items,'item_code')
-    bad=items_not_allowed(vc.service_type,list(new))
+    new=variation_rows(doc,old)
+    bad=items_not_allowed(vc.service_type,list({r.item_code for r in new.values()}))
     if bad:
         frappe.throw(_('Items do not fit the contract type: {0}.').format(', '.join(bad)))
     changed=set(old)!=set(new)
     committed=outstanding=0.0
-    for code,x in ordered.items():
-        if x.qty>EPS and code not in new:
-            frappe.throw(_('Retain ordered item {0} at least at its committed quantity.').format(code))
-    for code,r in new.items():
-        o=old.get(code)
-        x=ordered[code]
+    for key,x in ordered.items():
+        if x.qty>EPS and key not in new:
+            frappe.throw(_('Retain ordered contract row {0} at least at its committed quantity.').format(key))
+    for key,r in new.items():
+        code=r.item_code
+        o=old.get(key)
+        x=ordered[key]
         q,rate=flt(r.qty),flt(r.custom_revised_contract_rate)
         if q<=0 or rate<0 or q+EPS<x.qty:
             frappe.throw(_('Invalid revised quantity/rate for {0}; already committed quantity is {1}.').format(code,x.qty))
@@ -459,55 +512,113 @@ def apply_date_variation(doc,ctx):
     return vc.name,ctx.bo
 
 
-def create_variation_vendor_contract(doc,ctx,ordered):
-    previous=frappe.get_doc('Vendor Contract',ctx.active,for_update=True)
-    vc=frappe.copy_doc(previous)
-    vc.docstatus=0
-    vc.amended_from=None
-    vc.update(dict(company=doc.company,material_request=doc.name,contract_no=previous.contract_no,
-        contract_start_date=doc.custom_revised_start_date,contract_end_date=doc.custom_revised_end_date,
-        custom_is_variation_contract=1,custom_original_vendor_contract=ctx.original,
-        custom_previous_vendor_contract=ctx.active,custom_variation_material_request=doc.name,
-        custom_variation_number=ctx.number,custom_contract_status='Active',custom_superseded_by=None,
-        custom_contract_currency=doc.custom_variation_currency))
-    # Site-specific contract terms table, where installed, is preserved by copy_doc.
-    # Core contract rows are recreated with approved terms and historical commitments.
-    # price basis is per item and not on the variation request: keep the previous contract's
-    price_basis={row.item:row.get('price_basis') for row in previous.vendor_contract_items_table}
-    vc.set('vendor_contract_items_table',[])
-    for r in doc.items:
-        x=ordered[r.item_code]
-        remaining=max(flt(r.qty)-x.qty,0)
-        rate=flt(r.custom_revised_contract_rate)
-        value=remaining*rate
-        vc.append('vendor_contract_items_table',dict(item=r.item_code,item_name=r.item_name,
-            item_description=r.description,uom=r.uom,qty=r.qty,rate=rate,currency=r.custom_contract_currency,
-            item_tax_template=r.custom_contract_item_tax_template,reg_no=r.custom_contract_reg_no,
-            price_basis=price_basis.get(r.item_code) or 'Fixed',
-            custom_previously_ordered_qty=x.qty,custom_previously_ordered_value=x.value,
-            custom_outstanding_qty=remaining,custom_outstanding_value=value,custom_revised_total_value=x.value+value))
-    vc.custom_previously_ordered_value=sum(r.custom_previously_ordered_value for r in vc.vendor_contract_items_table)
-    vc.custom_outstanding_contract_value=sum(r.custom_outstanding_value for r in vc.vendor_contract_items_table)
-    vc.contract_value=vc.custom_previously_ordered_value+vc.custom_outstanding_contract_value
-    vc.custom_net_variation_value=vc.contract_value-contract_value(previous)
-    vc.flags.contract_variation_generated=True
-    vc.insert(ignore_permissions=True)
-    vc.flags.ignore_permissions=True
-    vc.submit()
-    expected_value=flt(vc.custom_previously_ordered_value)+flt(vc.custom_outstanding_contract_value)
-    if abs(flt(vc.contract_value, vc.precision('contract_value'))-flt(expected_value, vc.precision('contract_value')))>EPS:
-        frappe.throw(_('Another Vendor Contract hook overwrote the approved contract value.'))
-    if frappe.db.exists('Blanket Order',{BO_LINK:vc.name,'docstatus':['<',2]}):
-        frappe.throw(_('Existing Vendor Contract submit hook created an unexpected Blanket Order. Check integration hooks.'))
-    return vc
+def create_variation_vendor_contract(doc, ctx, ordered):
+	"""Generate the revised contract using the approved Variation MR."""
+	doc = frappe.get_doc("Material Request", doc.name, for_update=True)
+	previous = frappe.get_doc("Vendor Contract", ctx.active, for_update=True)
+	vc = frappe.copy_doc(previous)
+	vc.docstatus = 0
+	vc.amended_from = None
+	vc.update({
+		"company": doc.company,
+		"material_request": doc.name,
+		"contract_no": previous.contract_no,
+		"contract_start_date": doc.custom_revised_start_date,
+		"contract_end_date": doc.custom_revised_end_date,
+		"custom_is_variation_contract": 1,
+		"custom_original_vendor_contract": ctx.original,
+		"custom_previous_vendor_contract": ctx.active,
+		"custom_variation_material_request": doc.name,
+		"custom_variation_number": ctx.number,
+		"custom_contract_status": "Active",
+		"custom_superseded_by": None,
+		"custom_contract_currency": doc.custom_variation_currency,
+		"vat_applicable": int(any(r.custom_contract_item_tax_template for r in doc.items)),
+	})
+
+	# Keep the original quotation for traceability, not as the revised price source.
+	if vc.meta.has_field("custom_supplier_quotation"):
+		vc.custom_supplier_quotation = previous.get("custom_supplier_quotation")
+
+	if vc.meta.has_field("custom_request_for_quotation"):
+		vc.custom_request_for_quotation = previous.get("custom_request_for_quotation")
+
+	previous_rows = {row.name: row for row in previous.vendor_contract_items_table}
+	vc.set("vendor_contract_items_table", [])
+
+	for row in doc.items:
+		old_row = previous_rows.get(row.custom_previous_contract_item)
+		committed = ordered[old_row.name if old_row else None]
+		qty = flt(row.qty)
+		rate = flt(row.custom_revised_contract_rate)
+		ordered_qty = flt(row.custom_cumulative_ordered_qty)
+		ordered_value = flt(row.custom_cumulative_ordered_value)
+
+		if abs(ordered_qty - flt(committed.qty)) > EPS or flt(
+			ordered_value, row.precision("custom_cumulative_ordered_value")
+		) != flt(committed.value, row.precision("custom_cumulative_ordered_value")):
+			frappe.throw(
+				_("Committed quantity or value changed for item {0}. Revalidate the Variation MR.").format(
+					row.item_code
+				)
+			)
+
+		outstanding_qty = max(qty - ordered_qty, 0)
+		outstanding_value = outstanding_qty * rate
+		new_row = vc.append("vendor_contract_items_table", {
+			"item": row.item_code,
+			"item_name": row.item_name,
+			"item_description": row.description,
+			"uom": row.uom,
+			"qty": qty,
+			"rate": rate,
+			"currency": row.custom_contract_currency,
+			"item_tax_template": row.custom_contract_item_tax_template,
+			"reg_no": row.custom_contract_reg_no,
+			"price_basis": (old_row.get("price_basis") if old_row else None) or "Fixed",
+			"custom_previously_ordered_qty": ordered_qty,
+			"custom_previously_ordered_value": ordered_value,
+			"custom_outstanding_qty": outstanding_qty,
+			"custom_outstanding_value": outstanding_value,
+			"custom_revised_total_value": ordered_value + outstanding_value,
+		})
+
+		if new_row.meta.has_field("custom_supplier_quotation_item"):
+			new_row.custom_supplier_quotation_item = (
+				old_row.get("custom_supplier_quotation_item") if old_row else None
+			)
+		new_row.custom_material_request_item = row.name
+		new_row.custom_cost_center = row.get("cost_center") or (
+			old_row.get("custom_cost_center") if old_row else None
+		)
+
+	vc.custom_previously_ordered_value = doc.custom_committed_value
+	vc.custom_outstanding_contract_value = doc.custom_outstanding_value
+	vc.contract_value = flt(doc.custom_revised_contract_value, vc.precision("contract_value"))
+	vc.custom_net_variation_value = doc.custom_net_variation_value
+
+	vc.flags.contract_variation_generated = True
+	vc.insert(ignore_permissions=True)
+	vc.flags.ignore_permissions = True
+	vc.submit()
+
+	if flt(vc.contract_value, vc.precision("contract_value")) != flt(
+		doc.custom_revised_contract_value, vc.precision("contract_value")
+	):
+		frappe.throw(_("Another Vendor Contract hook overwrote the approved Variation MR value."))
+
+	if frappe.db.exists("Blanket Order", {BO_LINK: vc.name, "docstatus": ["<", 2]}):
+		frappe.throw(_("Existing Vendor Contract submit hook created an unexpected Blanket Order."))
+	return vc
 
 
 def close_previous_blanket_order(ctx,by_bo):
     if not ctx.bo:
         return
     bo=frappe.get_doc('Blanket Order',ctx.bo,for_update=True)
-    for code,r in unique_items(bo.items,'item_code').items():
-        actual=by_bo[(bo.name,code)]
+    for r in bo.items:
+        code = f'{r.item_code} / {r.name}'
+        actual=by_bo[r.name]
         if abs(actual-flt(r.ordered_qty))>EPS or actual>flt(r.qty)+EPS:
             frappe.throw(_('Blanket Order ordered quantity mismatch for {0}.').format(code))
         frappe.db.set_value('Blanket Order Item',r.name,dict(custom_qty_before_variation=r.qty,
@@ -524,12 +635,15 @@ def create_variation_blanket_order(doc,ctx,vc):
     uses ignore_permissions=True; no public endpoint exposes it.
     """
     from frappe.model.mapper import get_mapped_doc
+    from .vendor_sq_comparison import copy_header, copy_bo_row
     from oerp_custom.overrides.vendor_contract import (BO_VENDOR_CONTRACT_FIELD,BO_SERVICE_TYPE_FIELD,
         BO_HOURS_FIELD,BO_ITEM_REG_NO_FIELD)
     if not any(flt(r.custom_outstanding_qty)>EPS for r in vc.vendor_contract_items_table):
         return None
     previous=frappe.get_doc('Blanket Order',ctx.bo,for_update=True) if ctx.bo else None
-    old=unique_items(previous.items,'item_code') if previous else {}
+    previous_vc=frappe.get_doc('Vendor Contract',ctx.active,for_update=True)
+    old=blanket_contract_rows(previous,previous_vc) if previous else {}
+    approved_rows={row.name:row for row in doc.items}
     def header(source,target):
         target.blanket_order_type='Purchasing'
         target.set(BO_VENDOR_CONTRACT_FIELD,source.name)
@@ -538,15 +652,19 @@ def create_variation_blanket_order(doc,ctx,vc):
         if target.meta.has_field('service_type'):
             target.service_type=source.service_type
         target.company=doc.company
+        copy_header(source,target)
         target.update(dict(custom_is_variation=1,custom_original_blanket_order=ctx.original_bo,
             custom_previous_blanket_order=ctx.bo,custom_variation_material_request=doc.name,
             custom_variation_number=ctx.number,custom_is_superseded=0,custom_superseded_by=None))
     def child(source,target,parent):
+        copy_bo_row(source,target,parent)
         target.qty=source.custom_outstanding_qty
         target.ordered_qty=0
         if target.meta.has_field('custom_ordered_value'):
             target.custom_ordered_value=0
-        target.custom_previous_blanket_order_item=old[source.item].name if source.item in old else None
+        approved=approved_rows[source.custom_material_request_item]
+        prior=old.get(approved.custom_previous_contract_item)
+        target.custom_previous_blanket_order_item=prior.name if prior else None
         target.custom_qty_before_variation=0
         target.custom_transferred_qty=0
     # Clear any selected_children flag from a previous mapper request; the engine

@@ -164,6 +164,8 @@ def make_vendor_contract(source_name, target_doc=None):
                 "field_map": {
                     "item_code": "item",
                     "description": "item_description",
+                    "name": "custom_material_request_item",
+                    "cost_center": "custom_cost_center",
                 },
                 "field_no_map": [
                     "custom_previously_ordered_qty",

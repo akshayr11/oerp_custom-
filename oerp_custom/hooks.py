@@ -77,6 +77,7 @@ doctype_js = {
     "Fleet MS Job Card": "public/js/fleet_ms_job_card.js",
     "Fleet Meter Reading": "public/js/fleet_meter_reading.js",
     "Fleet Maintenance Plan Assignment": "public/js/fleet_maintenance_plan_assignment.js",
+	"SQ Comparison": "public/js/sq_comparison.js",
 }
 
 # Data records this app depends on but that don't live in any doctype/*.json
@@ -109,12 +110,14 @@ doc_events = {
             "oerp_custom.overrides.service_naming.apply_po_naming",
             "oerp_custom.overrides.purchase_order.prefix_blanket_order_po_name",
             "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
+	        "oerp_custom.doctype_functions.vendor_sq_comparison.validate_purchase_order",
         ],
         "before_submit": [
             "oerp_custom.overrides.purchase_order.validate_po_date_within_blanket_order",
             "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
             "oerp_custom.overrides.purchase_order.enforce_contract_po_details",
 			"oerp_custom.overrides.blanket_order_rows.validate_purchase_order_rows",
+	        "oerp_custom.doctype_functions.vendor_sq_comparison.validate_purchase_order",
         ],
         "before_cancel": [
             "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
@@ -127,6 +130,7 @@ doc_events = {
         "before_update_after_submit": [
             "oerp_custom.doctype_functions.contract_variation_integration.po_guard",
 			"oerp_custom.overrides.blanket_order_rows.validate_purchase_order_rows",
+	        "oerp_custom.doctype_functions.vendor_sq_comparison.validate_purchase_order",
         ],
         "on_update_after_submit": "oerp_custom.overrides.purchase_order.update_blanket_order_ordered_value",
         "before_save": "oerp_custom.overrides.purchase_order.enforce_contract_po_details",
@@ -250,9 +254,11 @@ doc_events = {
             "oerp_custom.overrides.blanket_order.validate_service_type_locked",
             "oerp_custom.overrides.blanket_order.validate_items_for_service_type",
             "oerp_custom.doctype_functions.contract_variation_integration.guard_blanket_order",
+			"oerp_custom.doctype_functions.vendor_sq_comparison.validate_blanket_order",
         ],
         "before_submit": [
             "oerp_custom.doctype_functions.contract_variation_integration.guard_blanket_order",
+			"oerp_custom.doctype_functions.vendor_sq_comparison.validate_blanket_order",
         ],
         "before_cancel": [
             "oerp_custom.doctype_functions.contract_variation_integration.guard_history_cancellation",
@@ -268,9 +274,11 @@ doc_events = {
             "oerp_custom.overrides.vendor_contract.validate_hiring_fields",
             "oerp_custom.doctype_functions.contract_variation_integration.before_contract_save",
             "oerp_custom.doctype_functions.vendor_contract.set_contract_items_vat",
+			"oerp_custom.doctype_functions.vendor_sq_comparison.validate_vendor_contract",
         ],
         "before_submit": [
             "oerp_custom.doctype_functions.contract_variation_integration.before_contract_save",
+			"oerp_custom.doctype_functions.vendor_sq_comparison.validate_vendor_contract",
         ],
         "on_submit": [
             "oerp_custom.doctype_functions.contract_variation_integration.create_blanket_order_on_submit",
@@ -303,6 +311,10 @@ doc_events = {
     "Fleet Notification": {
         "validate": "oerp_custom.overrides.complaint_maintenance.validate_notification",
     },
+	"SQ Comparison": {
+	    "before_cancel": "oerp_custom.doctype_functions.vendor_sq_comparison.before_cancel_comparison",
+	    "on_cancel": "oerp_custom.doctype_functions.vendor_sq_comparison.clear_cancelled_approval",
+	},
 }
 
 fixtures = [
@@ -392,6 +404,15 @@ override_whitelisted_methods = {
 
     "erpnext.stock.get_item_details.get_item_details":
         "oerp_custom.overrides.get_item_details_patch.get_item_details",
+
+	"purchase_addons.purchase_addons.doctype.sq_comparison.sq_comparison.make_purchase_order":
+	    "oerp_custom.doctype_functions.vendor_sq_comparison.block_comparison_po",
+
+	"purchase_addons.purchase_addons.doctype.sq_comparison.sq_comparison.get_items_from_sq_comparison":
+	    "oerp_custom.doctype_functions.vendor_sq_comparison.block_get_comparison_items",
+
+	"erpnext.buying.doctype.supplier_quotation.supplier_quotation.make_purchase_order":
+	    "oerp_custom.doctype_functions.vendor_sq_comparison.block_direct_sq_po",
 }
 
 extend_doctype_class = {
@@ -632,4 +653,5 @@ after_migrate = [
     'oerp_custom.overrides.vendor_contract.ensure_blanket_order_fields',
     'oerp_custom.overrides.complaint_maintenance.setup_complaint_maintenance_fields',
 	"oerp_custom.overrides.blanket_order_rows.backfill_existing_orders",
+	"oerp_custom.oerp_custom.custom_dt.vendor_sq_comparison_custom_fields.execute",
 ]
